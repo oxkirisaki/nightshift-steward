@@ -7,8 +7,9 @@ import { writeMorningReports, buildMorningReportMarkdown, buildMorningReportHtml
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
-export const OMEGA_STORE_KEY = "omega_store";
+export const OMEGA_STORE_KEY = createHash("sha256").update("nightshift-steward-local-store").digest("hex");
 
 export function loadNightShiftSecrets(secretsPath) {
   const defaultPath = join(homedir(), ".nightshift_secrets", "secrets.json");
@@ -532,7 +533,10 @@ export async function runNightShift(options = {}) {
   } = options;
   
   // Ensure OMEGA_STORE_KEY is set before calling Omega runtime stores
-  if (!process.env.OMEGA_STORE_KEY) process.env.OMEGA_STORE_KEY = OMEGA_STORE_KEY;
+  const storeKeyRegex = /^([0-9a-fA-F]{64}|[A-Za-z0-9+/]{43}=)$/;
+  if (!process.env.OMEGA_STORE_KEY || !storeKeyRegex.test(process.env.OMEGA_STORE_KEY)) {
+    process.env.OMEGA_STORE_KEY = OMEGA_STORE_KEY;
+  }
 
   const secrets = loadNightShiftSecrets(secretsPath);
   for (const [key, value] of Object.entries(secrets)) {
@@ -712,7 +716,7 @@ export async function runNightShift(options = {}) {
         // Fix workflowResult.steps lookup: inspect s.nodeId === "finalize_merge" and s.nodeId === "prepare_branch" (with s.name fallback)
         const finalizeStep = workflowResult.steps?.find(s => s.nodeId === "finalize_merge" || s.name === "finalize_merge");
         const prepareBranchStep = workflowResult.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch");
-        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: "unknown" };
+        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "unknown") };
         
       } catch (err) {
         logEvent({ type: "task_error", taskKey: task.key, error: err.message });

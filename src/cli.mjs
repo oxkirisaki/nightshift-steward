@@ -1,4 +1,4 @@
-import { loadNightShiftSecrets, runNightShift, buildTasksFromSonarIssues } from "./omega-steward.mjs";
+import { loadNightShiftSecrets, runNightShift, buildTasksFromSonarIssues, OMEGA_STORE_KEY } from "./omega-steward.mjs";
 import { createSonarClient } from "./sonar-client.mjs";
 import { writeMorningReports } from "./morning-report.mjs";
 import { readRunEvents, loadState } from "./state-store.mjs";
@@ -46,7 +46,7 @@ async function scanCommand(flags) {
   const sonarToken = process.env.SONAR_TOKEN || secrets.SONAR_TOKEN;
   
   if (!process.env.OMEGA_STORE_KEY) {
-    process.env.OMEGA_STORE_KEY = "omega_store";
+    process.env.OMEGA_STORE_KEY = OMEGA_STORE_KEY;
   }
   
   if (!projectKey || !sonarToken) {
