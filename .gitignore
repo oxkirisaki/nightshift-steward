@@ -1,0 +1,13 @@
+node_modules/
+coverage/
+.env
+.env.*
+*.key
+*.pem
+*secret*
+tmp/
+yarn.lock
+pnpm-lock.yaml
+bun.lockb
+bun.lock
+npm-shrinkwrap.json
