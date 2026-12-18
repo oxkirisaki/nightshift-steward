@@ -412,10 +412,22 @@ export async function runCrashSafeTaskWorkflow({ task, stateDir, onCheckpoint, h
     description: "Run Tirion to apply the fix",
     inputSchema: { type: "object", properties: {}, required: [] },
     execute: async () => {
+      const promptText = [
+        `Task: ${task.title}`, 
+        `Component: ${task.component}`, 
+        `Issues:`, 
+        ...(task.issues?.map(i => `  - Rule: ${i.rule}, Line: ${i.line}, Message: ${i.message}`) || []), 
+        ``, 
+        `Instructions:`, 
+        `1. Read the target file using read_slice with only the relative path key (task.component).`, 
+        `2. Apply a clean, low-complexity fix without duplicating logic.`, 
+        `3. Add or update unit tests covering the fix.`, 
+        `4. Run npm test to confirm all tests pass.`, 
+      ].join("\n");
       const result = await handlers.runTirionTask({
         repoRoot: handlers.repoRoot,
         stateDir,
-        promptText: task.issues?.map(i => `${i.rule}: ${i.message} at ${i.component}:${i.line}`).join("\n") || task.message,
+        promptText,
         providerProfile,
         model: handlers.model || DEFAULT_NIM_MODEL
       });
@@ -507,11 +519,12 @@ export async function runNightShift(options = {}) {
     hours = 6.5,
     paceSec = 60,
     maxTasks = 50,
-    stateDir = ".nightshift/state",
-    reportsDir = ".nightshift/reports",
+    stateDir = "state",
+    reportsDir = "reports",
     secretsPath,
     offline = false,
     tasks: injectedTasks,
+    extraTasks = [],
     dryRun = false,
     handlers = {},
     runId: providedRunId,
@@ -552,6 +565,15 @@ export async function runNightShift(options = {}) {
     sonarClient = createSonarClient({ token: sonarToken, projectKey, organization });
     const issues = await sonarClient.fetchOpenIssues({ branch: "main", pageSize: 100 });
     tasks = buildTasksFromSonarIssues(issues);
+  }
+  
+  // Append extraTasks whose key is not already present
+  const existingKeys = new Set(tasks.map(t => t.key));
+  for (const extraTask of extraTasks) {
+    if (!existingKeys.has(extraTask.key)) {
+      tasks.push(extraTask);
+      existingKeys.add(extraTask.key);
+    }
   }
   
   if (maxTasks && tasks.length > maxTasks) {
@@ -605,6 +627,7 @@ export async function runNightShift(options = {}) {
       // Wrap per-task execution in resilient try/catch so unexpected errors reject only that task
       let finalResult = { merged: false, reason: "unexpected_error" };
       let workflowResult = null;
+      const taskIndex = state.tasks.findIndex(t => t.key === task.key);
       try {
         await runOmegaTriage({ task, provider: liveProvider, offline, logEvent });
         
@@ -629,8 +652,8 @@ export async function runNightShift(options = {}) {
           },
           handlers: {
             repoRoot: process.cwd(),
-            providerProfile: "nvidia2",
-            model: DEFAULT_NIM_MODEL,
+            providerProfile: handlers.providerProfile || (taskIndex % 2 === 0 ? "nvidia" : "nvidia2"),
+            model: handlers.model || "nvidia/nemotron-3-ultra-550b-a55b",
             gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("checkout", "main"); }),
             gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await execGit("checkout", "-B", branch); }),
             gitCommitAndPush: handlers.gitCommitAndPush || (async (branch) => {
@@ -659,8 +682,8 @@ export async function runNightShift(options = {}) {
             }),
             pollSonarQualityGate: handlers.pollSonarQualityGate || (async (branch) => {
               if (!sonarClient) return "OK";
-              // Retry loop: up to ~120s, 8s interval
-              for (let attempt = 0; attempt < 15; attempt++) {
+              // Retry loop: up to ~180s, 10s interval
+              for (let attempt = 0; attempt < 18; attempt++) {
                 try {
                   const gate = await sonarClient.fetchQualityGate({ branch });
                   if (gate.status === "OK" || gate.status === "ERROR") {
@@ -670,8 +693,8 @@ export async function runNightShift(options = {}) {
                   // Swallow temporary errors (e.g., 404 while GitHub Actions is still scanning)
                   // and continue retrying until the poll window completes
                 }
-                if (attempt < 14) {
-                  await new Promise(r => setTimeout(r, 8000));
+                if (attempt < 17) {
+                  await new Promise(r => setTimeout(r, 10000));
                 }
               }
               // Final attempt

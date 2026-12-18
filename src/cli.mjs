@@ -81,17 +81,28 @@ async function scanCommand(flags) {
 async function runCommand(flags) {
   const runId = flags["run-id"] || `run-${Date.now()}`;
   const hours = Number(flags.hours) || 6.5;
-  const paceSec = Number(flags["pace-sec"]) || 60;
+  const paceSec = flags["pace-sec"] !== undefined ? Number(flags["pace-sec"]) : 60;
   const maxTasks = flags["max-tasks"] ? Number(flags["max-tasks"]) : 50;
   const offline = flags.offline === true || flags.offline === "true";
   const dryRun = flags["dry-run"] === true || flags["dry-run"] === "true";
-  const stateDir = flags["state-dir"] || ".nightshift/state";
-  const reportsDir = flags["reports-dir"] || ".nightshift/reports";
+  const stateDir = flags["state-dir"] || "state";
+  const reportsDir = flags["reports-dir"] || "reports";
   const secretsPath = flags.secrets;
+  const backlogPath = flags.backlog;
   
   const secrets = loadNightShiftSecrets(secretsPath);
   for (const [key, value] of Object.entries(secrets)) {
     if (!process.env[key]) process.env[key] = value;
+  }
+  
+  let extraTasks = [];
+  if (backlogPath) {
+    const backlogContent = readFileSync(resolve(backlogPath), "utf8");
+    extraTasks = JSON.parse(backlogContent);
+    if (!Array.isArray(extraTasks)) {
+      console.error(JSON.stringify({ error: "--backlog must point to a JSON array" }));
+      process.exit(1);
+    }
   }
   
   const result = await runNightShift({
@@ -102,7 +113,10 @@ async function runCommand(flags) {
     stateDir,
     reportsDir,
     offline,
-    dryRun
+    dryRun,
+    tasks: offline ? extraTasks : undefined,
+    extraTasks: offline ? undefined : extraTasks,
+    secretsPath
   });
   
   console.log(JSON.stringify({
@@ -117,8 +131,8 @@ async function runCommand(flags) {
 
 async function reportCommand(flags) {
   const runId = flags["run-id"];
-  const stateDir = flags["state-dir"] || ".nightshift/state";
-  const reportsDir = flags["reports-dir"] || ".nightshift/reports";
+  const stateDir = flags["state-dir"] || "state";
+  const reportsDir = flags["reports-dir"] || "reports";
   
   if (!runId) {
     console.error(JSON.stringify({ error: "Missing --run-id" }));
