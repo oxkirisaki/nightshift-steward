@@ -315,8 +315,6 @@ export async function runOmegaTriage({ task, provider, offline = false, logEvent
     handoffPolicies: []
   });
   
-  const agents = [sonarScout, triagePlanner, tirionSurgeon, gateAuditor];
-  
   const taskInput = JSON.stringify({
     taskKey: task.key,
     rule: task.rule,
@@ -329,6 +327,44 @@ export async function runOmegaTriage({ task, provider, offline = false, logEvent
   
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const sonarScout = agent({
+      id: "sonar-scout",
+      instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.",
+      model: actualProvider.id,
+      tools: ["inspect_issue"],
+      handoffs: ["triage-planner"],
+      handoffPolicies: [{ toAgentId: "triage-planner", returnToSource: false, contextMode: "full" }]
+    });
+    
+    const triagePlanner = agent({
+      id: "triage-planner",
+      instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.",
+      model: actualProvider.id,
+      tools: ["plan_fix"],
+      handoffs: ["tirion-surgeon"],
+      handoffPolicies: [{ toAgentId: "tirion-surgeon", returnToSource: false, contextMode: "full" }]
+    });
+    
+    const tirionSurgeon = agent({
+      id: "tirion-surgeon",
+      instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.",
+      model: actualProvider.id,
+      tools: ["prepare_tirion_prompt"],
+      handoffs: ["gate-auditor"],
+      handoffPolicies: [{ toAgentId: "gate-auditor", returnToSource: false, contextMode: "full" }]
+    });
+    
+    const gateAuditor = agent({
+      id: "gate-auditor",
+      instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.",
+      model: actualProvider.id,
+      tools: ["gate_audit"],
+      handoffs: [],
+      handoffPolicies: []
+    });
+    
+    const agents = [sonarScout, triagePlanner, tirionSurgeon, gateAuditor];
+    
     try {
       const omega = createOmega({
         providers: [actualProvider],
@@ -354,8 +390,10 @@ export async function runOmegaTriage({ task, provider, offline = false, logEvent
   throw lastError;
 }
 
-export async function runCrashSafeTaskWorkflow({ task, stateDir, onCheckpoint, handlers }) {
+export async function runCrashSafeTaskWorkflow({ task, stateDir, onCheckpoint, handlers, taskIndex = 0 }) {
   const branchName = safeBranchName(task.key);
+  // Rotate providerProfile per task index
+  const providerProfile = handlers.providerProfile || (taskIndex % 2 === 0 ? "nvidia" : "nvidia2");
   
   const prepareBranchTool = tool({
     name: "prepare_branch",
@@ -378,8 +416,8 @@ export async function runCrashSafeTaskWorkflow({ task, stateDir, onCheckpoint, h
         repoRoot: handlers.repoRoot,
         stateDir,
         promptText: task.issues?.map(i => `${i.rule}: ${i.message} at ${i.component}:${i.line}`).join("\n") || task.message,
-        providerProfile: handlers.providerProfile,
-        model: handlers.model
+        providerProfile,
+        model: handlers.model || DEFAULT_NIM_MODEL
       });
       await onCheckpoint?.({ superstep: "run_tirion_fix", result });
       return { tirionResult: result };
@@ -480,6 +518,9 @@ export async function runNightShift(options = {}) {
     sonarClient: injectedSonarClient
   } = options;
   
+  // Ensure OMEGA_STORE_KEY is set before calling Omega runtime stores
+  if (!process.env.OMEGA_STORE_KEY) process.env.OMEGA_STORE_KEY = OMEGA_STORE_KEY;
+
   const secrets = loadNightShiftSecrets(secretsPath);
   for (const [key, value] of Object.entries(secrets)) {
     if (!process.env[key]) process.env[key] = value;
@@ -493,11 +534,11 @@ export async function runNightShift(options = {}) {
   let liveProvider = null;
   if (!offline) {
     const nimKeys = collectNimKeys(process.env);
-    if (nimKeys.size > 0) {
+    if (nimKeys.length > 0) {
       const model = DEFAULT_NIM_MODEL;
       const baseUrl = DEFAULT_NIM_BASE_URL;
       // Use a role-appropriate key; fallback to first available
-      const key = selectKeyForRole(nimKeys, "triage-planner") || selectKeyForRole(nimKeys, "sonar-scout") || nimKeys.values().next().value;
+      const key = selectKeyForRole(nimKeys, 0) || selectKeyForRole(nimKeys, 1) || nimKeys[0];
       if (key) {
         liveProvider = createNimProvider({ apiKey: key, model, baseUrl });
       }
@@ -561,59 +602,102 @@ export async function runNightShift(options = {}) {
     logEvent({ type: "task_claimed", taskKey: task.key });
     
     if (!dryRun) {
-      await runOmegaTriage({ task, provider: liveProvider, offline, logEvent });
-      
-      const workflowResult = await runCrashSafeTaskWorkflow({
-        task,
-        stateDir,
-        onCheckpoint: (checkpoint) => {
-          logEvent({ type: "checkpoint", ...checkpoint });
-          if (checkpoint.superstep === "run_local_tests") {
-            logEvent({ type: "tests_checked", taskKey: task.key, testsOk: checkpoint.testsOk });
-          }
-          if (checkpoint.superstep === "push_and_poll_sonar") {
-            logEvent({ type: "sonar_gate_checked", taskKey: task.key, gateStatus: checkpoint.gateStatus });
-          }
-          if (checkpoint.superstep === "finalize_merge") {
-            if (checkpoint.merged) {
-              logEvent({ type: "task_merged", taskKey: task.key, commitSha: checkpoint.commitSha });
-            } else {
-              logEvent({ type: "task_rejected", taskKey: task.key, reason: checkpoint.reason });
+      // Wrap per-task execution in resilient try/catch so unexpected errors reject only that task
+      let finalResult = { merged: false, reason: "unexpected_error" };
+      let workflowResult = null;
+      try {
+        await runOmegaTriage({ task, provider: liveProvider, offline, logEvent });
+        
+        workflowResult = await runCrashSafeTaskWorkflow({
+          task,
+          stateDir,
+          onCheckpoint: (checkpoint) => {
+            logEvent({ type: "checkpoint", ...checkpoint });
+            if (checkpoint.superstep === "run_local_tests") {
+              logEvent({ type: "tests_checked", taskKey: task.key, testsOk: checkpoint.testsOk });
             }
-          }
-        },
-        handlers: {
-          repoRoot: process.cwd(),
-          providerProfile: "nvidia2",
-          model: DEFAULT_NIM_MODEL,
-          gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("checkout", "main"); }),
-          gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await execGit("checkout", "-b", branch); }),
-          gitCommitAndPush: handlers.gitCommitAndPush || (async (branch) => { await execGit("add", "-A"); await execGit("commit", "-m", `nightshift: fix ${task.key}`); await execGit("push", "-u", "origin", branch); }),
-          gitMergeToMain: handlers.gitMergeToMain || (async (branch) => { await execGit("checkout", "main"); await execGit("merge", "--no-ff", branch); await execGit("push", "origin", "main"); }),
-          gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => { await execGit("checkout", "main"); await execGit("branch", "-D", branch); await execGit("push", "origin", "--delete", branch); }),
-          gitGetLastCommitSha: handlers.gitGetLastCommitSha || (async () => { const { stdout } = await execGit("rev-parse", "HEAD"); return stdout.trim(); }),
-          runTirionTask: handlers.runTirionTask || runTirionTask,
-          runTests: handlers.runTests || (async () => {
-            const { execSync } = await import("node:child_process");
-            try {
-              execSync("npm run test:coverage", { stdio: "inherit", timeout: 180000 });
-              return true;
-            } catch {
-              return false;
+            if (checkpoint.superstep === "push_and_poll_sonar") {
+              logEvent({ type: "sonar_gate_checked", taskKey: task.key, gateStatus: checkpoint.gateStatus });
             }
-          }),
-          pollSonarQualityGate: handlers.pollSonarQualityGate || (async (branch) => {
-            if (!sonarClient) return "OK";
-            const gate = await sonarClient.fetchQualityGate({ branch });
-            return gate.status;
-          })
-        }
-      });
-      
-      const finalResult = workflowResult.output ?? workflowResult.steps?.find(s => s.name === "finalize_merge")?.content ?? { merged: false, reason: "unknown" };
+            if (checkpoint.superstep === "finalize_merge") {
+              if (checkpoint.merged) {
+                logEvent({ type: "task_merged", taskKey: task.key, commitSha: checkpoint.commitSha });
+              } else {
+                logEvent({ type: "task_rejected", taskKey: task.key, reason: checkpoint.reason });
+              }
+            }
+          },
+          handlers: {
+            repoRoot: process.cwd(),
+            providerProfile: "nvidia2",
+            model: DEFAULT_NIM_MODEL,
+            gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("checkout", "main"); }),
+            gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await execGit("checkout", "-B", branch); }),
+            gitCommitAndPush: handlers.gitCommitAndPush || (async (branch) => {
+              await execGit("add", "-A");
+              const { stdout: statusOut } = await execGit("status", "--porcelain");
+              if (statusOut.trim().length > 0) {
+                await execGit("commit", "-m", `nightshift: fix ${task.key}`);
+                await execGit("push", "-u", "origin", branch);
+              } else {
+                // Nothing to commit, just push to ensure branch exists on remote
+                await execGit("push", "-u", "origin", branch).catch(() => {});
+              }
+            }),
+            gitMergeToMain: handlers.gitMergeToMain || (async (branch) => { await execGit("checkout", "main"); await execGit("merge", "--no-ff", branch); await execGit("push", "origin", "main"); }),
+            gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => { await execGit("checkout", "main").catch(() => {}); await execGit("branch", "-D", branch).catch(() => {}); await execGit("push", "origin", "--delete", branch).catch(() => {}); }),
+            gitGetLastCommitSha: handlers.gitGetLastCommitSha || (async () => { const { stdout } = await execGit("rev-parse", "HEAD"); return stdout.trim(); }),
+            runTirionTask: handlers.runTirionTask || runTirionTask,
+            runTests: handlers.runTests || (async () => {
+              const { execSync } = await import("node:child_process");
+              try {
+                execSync("npm run test:coverage", { stdio: "inherit", timeout: 180000 });
+                return true;
+              } catch {
+                return false;
+              }
+            }),
+            pollSonarQualityGate: handlers.pollSonarQualityGate || (async (branch) => {
+              if (!sonarClient) return "OK";
+              // Retry loop: up to ~120s, 8s interval
+              for (let attempt = 0; attempt < 15; attempt++) {
+                try {
+                  const gate = await sonarClient.fetchQualityGate({ branch });
+                  if (gate.status === "OK" || gate.status === "ERROR") {
+                    return gate.status;
+                  }
+                } catch (err) {
+                  // Swallow temporary errors (e.g., 404 while GitHub Actions is still scanning)
+                  // and continue retrying until the poll window completes
+                }
+                if (attempt < 14) {
+                  await new Promise(r => setTimeout(r, 8000));
+                }
+              }
+              // Final attempt
+              try {
+                const gate = await sonarClient.fetchQualityGate({ branch });
+                return gate.status;
+              } catch {
+                return "ERROR";
+              }
+            })
+          },
+          taskIndex: state.tasks.findIndex(t => t.key === task.key)
+        });
+        
+        // Fix workflowResult.steps lookup: inspect s.nodeId === "finalize_merge" and s.nodeId === "prepare_branch" (with s.name fallback)
+        const finalizeStep = workflowResult.steps?.find(s => s.nodeId === "finalize_merge" || s.name === "finalize_merge");
+        const prepareBranchStep = workflowResult.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch");
+        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: "unknown" };
+        
+      } catch (err) {
+        logEvent({ type: "task_error", taskKey: task.key, error: err.message });
+        finalResult = { merged: false, reason: err.message };
+      }
       
       if (finalResult.merged) {
-        completeTask(statePath, runLogPath, state, task.key, { status: "merged", branch: workflowResult.steps?.[0]?.content?.branch, commitSha: finalResult.commitSha, sonarStatus: "OK" });
+        completeTask(statePath, runLogPath, state, task.key, { status: "merged", branch: workflowResult?.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch")?.content?.branch, commitSha: finalResult.commitSha, sonarStatus: "OK" });
       } else {
         completeTask(statePath, runLogPath, state, task.key, { status: "rejected", error: finalResult.reason });
       }

@@ -108,7 +108,42 @@ describe("omega-steward", () => {
     });
   });
   
-  describe("runCrashSafeTaskWorkflow & runNightShift with mocks", () => {
+  describe("runOmegaTriage fallback", () => {
+  test("fallback to OfflineProvider when live provider throws", async () => {
+    const task = {
+      key: "fallback-test",
+      rule: "javascript:S1234",
+      severity: "MAJOR",
+      component: "src/test.js",
+      line: 42,
+      message: "Test issue",
+      issues: [{ key: "fallback-test", rule: "javascript:S1234", severity: "MAJOR", component: "src/test.js", line: 42, message: "Test issue" }]
+    };
+
+    const handoffs = [];
+    const failingProvider = {
+      id: "failing-provider",
+      async complete() { throw new Error("Provider unavailable"); }
+    };
+
+    const result = await runOmegaTriage({
+      task,
+      provider: failingProvider,
+      offline: false,
+      logEvent: (e) => { if (e.type === "omega_handoff") handoffs.push(e); if (e.type === "omega_fallback") handoffs.push(e); }
+    });
+
+    assert.equal(result.completed, true);
+    // Should have emitted omega_fallback event
+    const fallbackEvent = handoffs.find(e => e.type === "omega_fallback");
+    assert.ok(fallbackEvent, "omega_fallback event should be emitted");
+    // Should still complete the handoff chain (4 handoffs) via OfflineProvider
+    const omegaHandoffs = handoffs.filter(e => e.type === "omega_handoff");
+    assert.equal(omegaHandoffs.length, 4);
+  });
+});
+
+describe("runCrashSafeTaskWorkflow & runNightShift with mocks", () => {
     test("passing tests + Sonar Quality Gate OK triggers merge to main", async () => {
       const task = {
         key: "test-task-1",
@@ -427,7 +462,187 @@ describe("omega-steward", () => {
     });
   });
   
-  describe("parseCliArgs / CLI report command", () => {
+  describe("runNightShift with mocks", () => {
+  test("runNightShift with injected mock sonarClient - dryRun true", async () => {
+    const tasks = [
+      { key: "task-1", rule: "rule:A", severity: "MAJOR", component: "src/a.js", line: 1, message: "Task 1", issues: [] },
+      { key: "task-2", rule: "rule:B", severity: "MAJOR", component: "src/b.js", line: 2, message: "Task 2", issues: [] }
+    ];
+
+    const mockSonarClient = {
+      fetchOpenIssues: async () => [],
+      fetchMetrics: async ({ branch }) => ({ bugs: branch === "main" ? 5 : 3 }),
+      fetchQualityGate: async () => ({ status: "OK", passed: true })
+    };
+
+    let executedTasks = [];
+    const mockHandlers = {
+      repoRoot: tempDir,
+      gitCheckoutMain: async () => {},
+      gitCreateBranch: async () => {},
+      gitCommitAndPush: async () => {},
+      gitMergeToMain: async () => {},
+      gitCleanupBranch: async () => {},
+      gitGetLastCommitSha: async () => "abc12345",
+      runTirionTask: async () => ({ ok: true, status: "succeeded", exitCode: 0, resultJson: {} }),
+      runTests: async () => true,
+      pollSonarQualityGate: async () => "OK"
+    };
+
+    const result = await runNightShift({
+      runId: "dry-run-test",
+      hours: 0.01,
+      paceSec: 0.01,
+      maxTasks: 2,
+      stateDir,
+      reportsDir,
+      offline: true,
+      dryRun: true,
+      tasks,
+      handlers: mockHandlers,
+      sonarClient: mockSonarClient
+    });
+
+    // In dryRun, tasks should be marked as dry_run
+    assert.equal(result.state.tasks.every(t => t.status === "dry_run"), true);
+    assert.equal(result.state.tasks.length, 2);
+  });
+
+  test("runNightShift with injected mock sonarClient - dryRun false merged path", async () => {
+    const tasks = [
+      { key: "task-1", rule: "rule:A", severity: "MAJOR", component: "src/a.js", line: 1, message: "Task 1", issues: [] }
+    ];
+
+    const mockSonarClient = {
+      fetchOpenIssues: async () => [],
+      fetchMetrics: async ({ branch }) => ({ bugs: branch === "main" ? 5 : 3 }),
+      fetchQualityGate: async () => ({ status: "OK", passed: true })
+    };
+
+    let merged = false;
+    const mockHandlers = {
+      repoRoot: tempDir,
+      gitCheckoutMain: async () => {},
+      gitCreateBranch: async () => {},
+      gitCommitAndPush: async () => {},
+      gitMergeToMain: async () => { merged = true; },
+      gitCleanupBranch: async () => {},
+      gitGetLastCommitSha: async () => "abc12345",
+      runTirionTask: async () => ({ ok: true, status: "succeeded", exitCode: 0, resultJson: {} }),
+      runTests: async () => true,
+      pollSonarQualityGate: async () => "OK"
+    };
+
+    const result = await runNightShift({
+      runId: "merged-test",
+      hours: 0.01,
+      paceSec: 0.01,
+      maxTasks: 1,
+      stateDir,
+      reportsDir,
+      offline: true,
+      dryRun: false,
+      tasks,
+      handlers: mockHandlers,
+      sonarClient: mockSonarClient
+    });
+
+    assert.equal(merged, true);
+    assert.equal(result.state.tasks[0].status, "merged");
+  });
+
+  test("runNightShift with injected mock sonarClient - dryRun false rejected path", async () => {
+    const tasks = [
+      { key: "task-1", rule: "rule:A", severity: "MAJOR", component: "src/a.js", line: 1, message: "Task 1", issues: [] }
+    ];
+
+    const mockSonarClient = {
+      fetchOpenIssues: async () => [],
+      fetchMetrics: async ({ branch }) => ({ bugs: branch === "main" ? 5 : 3 }),
+      fetchQualityGate: async () => ({ status: "ERROR", passed: false })
+    };
+
+    let deletedBranch = null;
+    const mockHandlers = {
+      repoRoot: tempDir,
+      gitCheckoutMain: async () => {},
+      gitCreateBranch: async () => {},
+      gitCommitAndPush: async () => {},
+      gitMergeToMain: async () => {},
+      gitCleanupBranch: async (branch) => { deletedBranch = branch; },
+      gitGetLastCommitSha: async () => "abc12345",
+      runTirionTask: async () => ({ ok: true, status: "succeeded", exitCode: 0, resultJson: {} }),
+      runTests: async () => true,
+      pollSonarQualityGate: async () => "ERROR"
+    };
+
+    const result = await runNightShift({
+      runId: "rejected-test",
+      hours: 0.01,
+      paceSec: 0.01,
+      maxTasks: 1,
+      stateDir,
+      reportsDir,
+      offline: true,
+      dryRun: false,
+      tasks,
+      handlers: mockHandlers,
+      sonarClient: mockSonarClient
+    });
+
+    assert.equal(deletedBranch, "nightshift/fix-task-1");
+    assert.equal(result.state.tasks[0].status, "rejected");
+  });
+
+  test("runNightShift task-level exception recovery continues to next task", async () => {
+    const tasks = [
+      { key: "task-1", rule: "rule:A", severity: "MAJOR", component: "src/a.js", line: 1, message: "Task 1", issues: [] },
+      { key: "task-2", rule: "rule:B", severity: "MAJOR", component: "src/b.js", line: 2, message: "Task 2", issues: [] }
+    ];
+
+    const mockSonarClient = {
+      fetchOpenIssues: async () => [],
+      fetchMetrics: async ({ branch }) => ({ bugs: branch === "main" ? 5 : 3 }),
+      fetchQualityGate: async () => ({ status: "OK", passed: true })
+    };
+
+    let task1Errored = false;
+    const mockHandlers = {
+      repoRoot: tempDir,
+      gitCheckoutMain: async () => {},
+      gitCreateBranch: async () => {},
+      gitCommitAndPush: async () => {},
+      gitMergeToMain: async () => {},
+      gitCleanupBranch: async () => {},
+      gitGetLastCommitSha: async () => "abc12345",
+      runTirionTask: async () => { throw new Error("Simulated error"); },
+      runTests: async () => true,
+      pollSonarQualityGate: async () => "OK"
+    };
+
+    const result = await runNightShift({
+      runId: "recovery-test",
+      hours: 0.01,
+      paceSec: 0.01,
+      maxTasks: 2,
+      stateDir,
+      reportsDir,
+      offline: true,
+      dryRun: false,
+      tasks,
+      handlers: mockHandlers,
+      sonarClient: mockSonarClient
+    });
+
+    // Both tasks should be attempted, task-1 rejected, task-2 should still run
+    assert.equal(result.state.tasks.length, 2);
+    assert.equal(result.state.tasks[0].status, "rejected");
+    // task-2 should also be processed (rejected due to error)
+    assert.ok(["rejected", "merged"].includes(result.state.tasks[1].status));
+  });
+});
+
+describe("parseCliArgs / CLI report command", () => {
     test("parseCliArgs parses scan command", async () => {
       const { parseCliArgs } = await import("../src/cli.mjs");
       const result = parseCliArgs(["scan", "--secrets", "/path/to/secrets", "--branch", "develop"]);
@@ -454,6 +669,69 @@ describe("omega-steward", () => {
       assert.equal(result.flags["run-id"], "test-123");
       assert.equal(result.flags["state-dir"], "/custom/state");
       assert.equal(result.flags["reports-dir"], "/custom/reports");
+    });
+  });
+
+  describe("CLI reportCommand end-to-end", () => {
+    test("writes morning-report.md and morning-report.html into temp reportsDir from temp stateDir", async () => {
+      const { reportCommand, parseCliArgs } = await import("../src/cli.mjs");
+      
+      // Create a temporary state directory with a run state
+      const tempStateDir = mkdtempSync(join(tmpdir(), "nightshift-report-test-state-"));
+      const tempReportsDir = mkdtempSync(join(tmpdir(), "nightshift-report-test-reports-"));
+      const runId = "report-test-run";
+      
+      const statePath = join(tempStateDir, `${runId}.json`);
+      const runLogPath = join(tempStateDir, `${runId}.jsonl`);
+      
+      const { state: initialState } = await import("../src/state-store.mjs").then(m => m.createOrResumeRun({
+        statePath,
+        runLogPath,
+        runId,
+        targetHours: 6.5,
+        tasks: [
+          { key: "task-1", rule: "rule:A", severity: "MAJOR", component: "src/a.js", line: 1, message: "Task 1", issues: [], status: "merged", branch: "nightshift/fix-task-1", commitSha: "abc12345", sonarStatus: "OK" },
+          { key: "task-2", rule: "rule:B", severity: "CRITICAL", component: "src/b.js", line: 2, message: "Task 2", issues: [], status: "rejected", error: "sonar_gate_ERROR" }
+        ]
+      }));
+      
+      // Add some events
+      const { appendRunEvent } = await import("../src/state-store.mjs");
+      appendRunEvent(runLogPath, { type: "run_started", runId });
+      appendRunEvent(runLogPath, { type: "task_claimed", taskKey: "task-1" });
+      appendRunEvent(runLogPath, { type: "task_merged", taskKey: "task-1", commitSha: "abc12345" });
+      appendRunEvent(runLogPath, { type: "task_claimed", taskKey: "task-2" });
+      appendRunEvent(runLogPath, { type: "task_rejected", taskKey: "task-2", reason: "sonar_gate_ERROR" });
+      appendRunEvent(runLogPath, { type: "run_finished", status: "completed" });
+      
+      // Call reportCommand with the temp directories
+      await reportCommand({
+        "run-id": runId,
+        "state-dir": tempStateDir,
+        "reports-dir": tempReportsDir
+      });
+      
+      // Verify both files were created
+      const mdPath = join(tempReportsDir, "morning-report.md");
+      const htmlPath = join(tempReportsDir, "morning-report.html");
+      
+      assert.ok(existsSync(mdPath), "morning-report.md should exist");
+      assert.ok(existsSync(htmlPath), "morning-report.html should exist");
+      
+      // Verify content
+      const mdContent = readFileSync(mdPath, "utf8");
+      const htmlContent = readFileSync(htmlPath, "utf8");
+      
+      assert.ok(mdContent.includes("Good Morning"), "MD should have header");
+      assert.ok(mdContent.includes("task-1"), "MD should mention task-1");
+      assert.ok(mdContent.includes("task-2"), "MD should mention task-2");
+      assert.ok(htmlContent.includes("Good Morning"), "HTML should have header");
+      assert.ok(htmlContent.includes("task-1"), "HTML should mention task-1");
+      assert.ok(htmlContent.includes("task-2"), "HTML should mention task-2");
+      
+      // Cleanup
+      rmSync(tempStateDir, { recursive: true, force: true });
+      rmSync(tempReportsDir, { recursive: true, force: true });
     });
   });
 });
