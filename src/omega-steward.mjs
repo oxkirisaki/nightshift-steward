@@ -598,6 +598,9 @@ export async function runNightShift(options = {}) {
   
   const logEvent = (event) => appendRunEvent(runLogPath, event);
   
+  // Track PR numbers per branch for this run
+  const prByBranch = new Map();
+  
   if (!resumed) {
     logEvent({ type: "run_started", runId, taskCount: tasks.length });
   } else {
@@ -670,9 +673,50 @@ export async function runNightShift(options = {}) {
                 // Nothing to commit, just push to ensure branch exists on remote
                 await execGit("push", "-u", "origin", branch).catch(() => {});
               }
+              // Check if PR already exists for this branch
+              try {
+                const { stdout: prViewOut } = await execGh("pr", "view", branch, "--json", "number");
+                const prData = JSON.parse(prViewOut);
+                if (prData.number) {
+                  prByBranch.set(branch, prData.number);
+                  logEvent({ type: "pr_found", taskKey: task.key, branch, prNumber: prData.number });
+                }
+              } catch {
+                // No PR exists, create one
+                try {
+                  const { stdout: prCreateOut } = await execGh("pr", "create", "--base", "main", "--head", branch, "--title", "nightshift: " + task.title, "--body", "Automated Night Shift remediation via Omega + Tirion for " + task.key);
+                  const prMatch = prCreateOut.match(/\/pull\/(\d+)/);
+                  const prNumber = prMatch?.[1];
+                  if (prNumber) {
+                    prByBranch.set(branch, parseInt(prNumber, 10));
+                    logEvent({ type: "pr_opened", taskKey: task.key, branch, prNumber: parseInt(prNumber, 10) });
+                  }
+                } catch (createErr) {
+                  logEvent({ type: "pr_create_failed", taskKey: task.key, branch, error: createErr.message });
+                }
+              }
             }),
-            gitMergeToMain: handlers.gitMergeToMain || (async (branch) => { await execGit("checkout", "main"); await execGit("merge", "--no-ff", branch); await execGit("push", "origin", "main"); }),
-            gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => { await execGit("checkout", "main").catch(() => {}); await execGit("branch", "-D", branch).catch(() => {}); await execGit("push", "origin", "--delete", branch).catch(() => {}); }),
+            gitMergeToMain: handlers.gitMergeToMain || (async (branch) => {
+              const prNum = prByBranch.get(branch);
+              if (prNum) {
+                await execGh("pr", "merge", String(prNum), "--merge", "--delete-branch");
+                await execGit("checkout", "main");
+                await execGit("pull", "--ff-only", "origin", "main");
+              } else {
+                await execGit("checkout", "main");
+                await execGit("merge", "--no-ff", branch);
+                await execGit("push", "origin", "main");
+              }
+            }),
+            gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => {
+              const prNum = prByBranch.get(branch);
+              if (prNum) {
+                await execGh("pr", "close", String(prNum), "--delete-branch").catch(() => {});
+              }
+              await execGit("checkout", "main").catch(() => {});
+              await execGit("branch", "-D", branch).catch(() => {});
+              await execGit("push", "origin", "--delete", branch).catch(() => {});
+            }),
             gitGetLastCommitSha: handlers.gitGetLastCommitSha || (async () => { const { stdout } = await execGit("rev-parse", "HEAD"); return stdout.trim(); }),
             runTirionTask: handlers.runTirionTask || runTirionTask,
             runTests: handlers.runTests || (async () => {
@@ -686,10 +730,11 @@ export async function runNightShift(options = {}) {
             }),
             pollSonarQualityGate: handlers.pollSonarQualityGate || (async (branch) => {
               if (!sonarClient) return "OK";
+              const pullRequest = prByBranch.get(branch);
               // Retry loop: up to ~180s, 10s interval
               for (let attempt = 0; attempt < 18; attempt++) {
                 try {
-                  const gate = await sonarClient.fetchQualityGate({ branch });
+                  const gate = await sonarClient.fetchQualityGate(pullRequest ? { pullRequest } : { branch });
                   if (gate.status === "OK" || gate.status === "ERROR") {
                     return gate.status;
                   }
@@ -703,7 +748,7 @@ export async function runNightShift(options = {}) {
               }
               // Final attempt
               try {
-                const gate = await sonarClient.fetchQualityGate({ branch });
+                const gate = await sonarClient.fetchQualityGate(pullRequest ? { pullRequest } : { branch });
                 return gate.status;
               } catch {
                 return "ERROR";
@@ -716,7 +761,8 @@ export async function runNightShift(options = {}) {
         // Fix workflowResult.steps lookup: inspect s.nodeId === "finalize_merge" and s.nodeId === "prepare_branch" (with s.name fallback)
         const finalizeStep = workflowResult.steps?.find(s => s.nodeId === "finalize_merge" || s.name === "finalize_merge");
         const prepareBranchStep = workflowResult.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch");
-        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "unknown") };
+        const failedStep = workflowResult.steps?.find(s => s.status === "failed");
+        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: failedStep?.error || workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "unknown") };
         
       } catch (err) {
         logEvent({ type: "task_error", taskKey: task.key, error: err.message });
@@ -773,6 +819,24 @@ async function execGit(...args) {
     proc.on("close", code => {
       if (code === 0) resolve({ stdout, stderr });
       else reject(new Error(`git ${args.join(" ")} failed: ${stderr}`));
+    });
+  });
+}
+
+async function execGh(...args) {
+  const { spawn } = await import("node:child_process");
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
+  return new Promise((resolve, reject) => {
+    const proc = spawn("gh", args, { stdio: "pipe", env });
+    let stdout = "";
+    let stderr = "";
+    proc.stdout.on("data", d => stdout += d);
+    proc.stderr.on("data", d => stderr += d);
+    proc.on("close", code => {
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(new Error(`gh ${args.join(" ")} failed: ${stderr}`));
     });
   });
 }
