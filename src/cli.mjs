@@ -119,13 +119,18 @@ async function runCommand(flags) {
     secretsPath
   });
   
+  const tasksTotal = result.state.tasks.length;
+  const tasksMerged = result.state.tasks.filter(t => t.status === "merged").length;
+  const tasksRejected = result.state.tasks.filter(t => t.status === "rejected").length;
+  const tasksPending = result.state.tasks.filter(t => t.status === "pending").length;
+  
   console.log(JSON.stringify({
     runId: result.runId,
     status: result.state.status,
-    tasksTotal: result.state.tasks.length,
-    tasksMerged: result.state.tasks.filter(t => t.status === "merged").length,
-    tasksRejected: result.state.tasks.filter(t => t.status === "rejected").length,
-    tasksPending: result.state.tasks.filter(t => t.status === "pending").length
+    tasksTotal,
+    tasksMerged,
+    tasksRejected,
+    tasksPending
   }, null, 2));
 }
 
