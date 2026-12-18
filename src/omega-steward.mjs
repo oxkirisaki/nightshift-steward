@@ -734,8 +734,11 @@ export async function runNightShift(options = {}) {
 
 async function execGit(...args) {
   const { spawn } = await import("node:child_process");
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
   return new Promise((resolve, reject) => {
-    const proc = spawn("git", args, { stdio: "pipe" });
+    const proc = spawn("git", args, { stdio: "pipe", env });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", d => stdout += d);
