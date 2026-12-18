@@ -77,6 +77,7 @@ export function summarizeRunState(state, events = []) {
         break;
       case 'inProgress':
       case 'in-progress':
+      case 'in_progress':
         totals.inProgress++;
         break;
       default:

@@ -71,8 +71,6 @@ process.exit(0);`;
       resultFileOverride: resultFile,
     });
 
-    console.log("DEBUG result:", JSON.stringify(result, null, 2));
-
     assert.equal(result.ok, true);
     assert.equal(result.exitCode, 0);
     assert.equal(result.resultJson.summary, "patched cleanly");
