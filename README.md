@@ -67,6 +67,34 @@
 
 ---
 
+## Verified Results & Public Evidence
+
+All sanitized verification artifacts from the real **7h 09m (`429 min`)** unattended run (`shift-dec19`, `$0.00` NVIDIA NIM spend, `173` timestamped events) and final `main` scan are committed under [`evidence/`](evidence/):
+
+- **Live SonarCloud Overview:** [oxkirisaki/nightshift-steward](https://sonarcloud.io/project/overview?id=oxkirisaki_nightshift-steward)
+- **Morning Report:** [`evidence/morning-report.html`](evidence/morning-report.html) · [`evidence/morning-report.md`](evidence/morning-report.md)
+- **Sanitized 7h 09m Run Log:** [`evidence/shift-dec19-summary.jsonl`](evidence/shift-dec19-summary.jsonl) (`4` PRs merged: `#2`, `#3`, `#6`, `#7`; `6` honest rejections including transient network/DNS errors, `local_tests_failed`, and `sonar_gate_ERROR`)
+- **Pull-the-Plug (`SIGKILL`) Proof:** [`evidence/pull-the-plug-proof.json`](evidence/pull-the-plug-proof.json) (`killResult.signal: "SIGKILL"`, `resumptions: 1`, `executionOrder: ["crash:PT-1", "crash:PT-2", "resume:PT-2"]`, `repeatedPT1OnResume: false`)
+
+### SonarQube Cloud Metrics (`main` — Before vs After)
+
+| Metric | Run Baseline (`shift-dec19`) | After Run (`shift-dec19`) | Final `main` (`e8fda69`) |
+| :--- | :---: | :---: | :---: |
+| **Quality Gate** | `ERROR` | `ERROR` | **`OK` (`Passed`)** |
+| **Vulnerabilities** | `7` | `3` (`-4`) | **`0` (Rating A)** |
+| **Bugs** | `0` | `0` | **`0` (Rating A)** |
+| **Code Smells** | `4` | `3` (`-1`) | **`0` (Rating A)** |
+| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`83.1%` (`156/156` tests pass)** |
+| **Duplication** | `4.5%` | `4.5%` | **`1.3%`** |
+
+### Screenshots
+
+![SonarCloud Quality Gate Passed](evidence/sonarcloud-quality-gate.png)
+
+![Morning Report Preview](evidence/morning-report-preview.png)
+
+---
+
 ## Pull-the-Plug Crash Safety
 
 Night Shift Steward is designed to survive **hard power loss, SIGKILL, or process crash** at any point:
@@ -142,7 +170,9 @@ SONAR_TOKEN=your-sonar-token
 
 # Optional
 SONAR_ORG=your-org
-OMEGA_STORE_KEY=omega_store   # defaults to this
+OMEGA_STORE_KEY=<64-hex-or-32-byte-base64>   # defaults to SHA-256 derived 64-hex key
+NVIDIA_API_KEY_1=nvapi-...
+NVIDIA_API_KEY_2=nvapi-...
 ```
 
 ---
@@ -163,7 +193,7 @@ After each run (or via `report` command), two artifacts are written to `reports/
 3. **SonarQube Before vs After** — metrics table (bugs, vulnerabilities, code smells, coverage, duplicated lines)
 4. **Pull-the-Plug Recovery Stats** — interrupted runs resumed, tasks skipped (already merged/rejected), tasks re-queued
 5. **Honest Failures & Rejections** — tasks that hit `rejected` with reason
-6. **NVIDIA NIM Spend** — `$0.00` (local Tirion execution, no NIM API calls in current config)
+6. **NVIDIA NIM Spend** — `$0.00` (free-tier NVIDIA NIM keys rotated across `nvidia` / `nvidia2` profiles)
 
 ---
 
@@ -172,14 +202,14 @@ After each run (or via `report` command), two artifacts are written to `reports/
 | Component | Role |
 |-----------|------|
 | **Tirion** (`tirion` CLI) | Code surgery agent — applies fixes via `SubagentSupervisor` + `CommandSubagentRunner` |
-| **@future-agi/omega-core** `^1.5.0` | Multi-agent workflow orchestration (`defineWorkflow`, `AgentWorkflowRunner`, handoffs, crash-safe checkpoints) |
-| **SonarQube Cloud** | Quality Gate, metrics, issue source of truth |
-| **NVIDIA NIM** | Available model targets: `nvidia/nemotron-3-ultra-550b-a55b`, `nvidia/nemotron-3.5-super-vl-120b-a12b` (not used in default offline/local run) |
-| **Antigravity Hub** | Orchestration layer for multi-agent coordination (planned/optional) |
+| **@future-agi/omega-core** `^1.5.0` | Multi-agent workflow orchestration (`createOmega` handoffs, `defineWorkflow`, `AgentWorkflowRunner`, crash-safe checkpoints) |
+| **SonarQube Cloud** | Quality Gate, PR decoration, metrics, issue source of truth (GitHub Action `v6`) |
+| **NVIDIA NIM** | Live free-tier inference (`nvidia/nemotron-3-ultra-550b-a55b` primary, rotated across 2 API key profiles) |
+| **Antigravity Hub** | Strategic coordination, audit, and evidence packaging |
 | **Node.js 24 ESM** | Runtime (`"type": "module"`) |
 | **c8** `^10.1.3` | Coverage instrumentation for `npm run test:coverage` |
 
-> **AI Disclosure:** This repository uses Tirion (local CLI agent) and @future-agi/omega-core for autonomous workflow execution. No external LLM API keys are required for the default local execution path. NVIDIA NIM endpoints are configured as optional model providers but are **not called** unless explicitly enabled.
+> **AI Disclosure:** Core modules, unit tests, target modules, and automated PR remediations were built primarily with **Tirion** and **@future-agi/omega-core** using free-tier **NVIDIA NIM** keys (`$0.00` spend), with **Antigravity** acting as the orchestrator/reviewer. All run logs and SonarCloud scans are real and unedited; sensitive tokens are kept strictly outside the repository (`0` secret leaks verified).
 
 ---
 

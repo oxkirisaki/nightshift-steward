@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Morning Report - 2026-12-19 12:20:23</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: #0b1015;
+      color: #e8eaed;
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 1000px; margin: 0 auto; }
+    h1 { color: #ffb800; font-size: 2.5rem; margin-bottom: 0.5rem; }
+    h2 { color: #00d4aa; font-size: 1.5rem; margin: 2rem 0 1rem; border-bottom: 1px solid #1e2a38; padding-bottom: 0.5rem; }
+    h3 { color: #ffb800; font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+    .subtitle { color: #8a9ba8; margin-bottom: 2rem; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .kpi-card {
+      background: #131b24;
+      border: 1px solid #1e2a38;
+      border-radius: 8px;
+      padding: 1.25rem;
+    }
+    .kpi-label { color: #8a9ba8; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { color: #ffb800; font-size: 2rem; font-weight: 600; margin-top: 0.25rem; }
+    .kpi-value.green { color: #00d4aa; }
+    .kpi-value.red { color: #ff6b6b; }
+    .pill {
+      display: inline-block;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .pill-merged { background: #00d4aa22; color: #00d4aa; border: 1px solid #00d4aa44; }
+    .pill-rejected { background: #ff6b6b22; color: #ff6b6b; border: 1px solid #ff6b6b44; }
+    .pill-blocked { background: #ffb80022; color: #ffb800; border: 1px solid #ffb80044; }
+    .pill-pending { background: #8a9ba822; color: #8a9ba8; border: 1px solid #8a9ba844; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0; background: #131b24; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid #1e2a38; }
+    th { background: #0d141c; color: #8a9ba8; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #16202b; }
+    .failure-box {
+      background: #2a0d0d;
+      border: 1px solid #4a1a1a;
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin: 1.5rem 0;
+    }
+    .failure-box h3 { color: #ff6b6b; margin-top: 0; }
+    .timeline { list-style: none; }
+    .timeline li {
+      padding: 0.75rem 1rem;
+      background: #131b24;
+      border: 1px solid #1e2a38;
+      border-radius: 6px;
+      margin-bottom: 0.5rem;
+      display: flex;
+      gap: 1rem;
+      align-items: flex-start;
+    }
+    .timeline-time { color: #8a9ba8; font-size: 0.85rem; white-space: nowrap; min-width: 80px; }
+    .timeline-event { color: #e8eaed; }
+    .sonar-comparison {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .sonar-card {
+      background: #131b24;
+      border: 1px solid #1e2a38;
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .sonar-metric { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #1e2a38; }
+    .sonar-metric:last-child { border-bottom: none; }
+    .sonar-label { color: #8a9ba8; }
+    .sonar-before { color: #ff6b6b; }
+    .sonar-after { color: #00d4aa; }
+    .sonar-delta.positive { color: #ff6b6b; }
+    .sonar-delta.negative { color: #00d4aa; }
+    .sonar-delta.neutral { color: #8a9ba8; }
+    .metadata { font-size: 0.9rem; color: #8a9ba8; }
+    .metadata strong { color: #e8eaed; }
+    hr { border: none; border-top: 1px solid #1e2a38; margin: 2rem 0; }
+    code { background: #0d141c; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #ffb800; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Good Morning ☀️</h1>
+    <p class="subtitle">Run completed: 2026-12-19 12:20:23</p>
+    
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Merged Fixes</div>
+        <div class="kpi-value green">4</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Sonar Quality Gate</div>
+        <div class="kpi-value">Failed</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pull-the-Plug Resumptions</div>
+        <div class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cost</div>
+        <div class="kpi-value">$0.00</div>
+      </div>
+    </div>
+    
+    <h2>Before vs After SonarQube Metrics</h2>
+    <div class="sonar-comparison">
+      <div class="sonar-card">
+        <h3>Bugs</h3>
+        <div class="sonar-metric">
+          <span class="sonar-label">Before</span>
+          <span class="sonar-before">0</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">After</span>
+          <span class="sonar-after">0</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">Δ</span>
+          <span class="sonar-delta neutral">0</span>
+        </div>
+      </div>
+      <div class="sonar-card">
+        <h3>Vulnerabilities</h3>
+        <div class="sonar-metric">
+          <span class="sonar-label">Before</span>
+          <span class="sonar-before">7</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">After</span>
+          <span class="sonar-after">3</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">Δ</span>
+          <span class="sonar-delta negative">-4</span>
+        </div>
+      </div>
+      <div class="sonar-card">
+        <h3>Code Smells</h3>
+        <div class="sonar-metric">
+          <span class="sonar-label">Before</span>
+          <span class="sonar-before">4</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">After</span>
+          <span class="sonar-after">3</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">Δ</span>
+          <span class="sonar-delta negative">-1</span>
+        </div>
+      </div>
+      <div class="sonar-card">
+        <h3>Coverage %</h3>
+        <div class="sonar-metric">
+          <span class="sonar-label">Before</span>
+          <span class="sonar-before">77.3</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">After</span>
+          <span class="sonar-after">79.2</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">Δ</span>
+          <span class="sonar-delta positive">+1.9</span>
+        </div>
+      </div>
+      <div class="sonar-card">
+        <h3>Duplication %</h3>
+        <div class="sonar-metric">
+          <span class="sonar-label">Before</span>
+          <span class="sonar-before">4.5</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">After</span>
+          <span class="sonar-after">4.5</span>
+        </div>
+        <div class="sonar-metric">
+          <span class="sonar-label">Δ</span>
+          <span class="sonar-delta neutral">0</span>
+        </div>
+      </div>
+    </div>
+    
+    <h2>Fix &amp; Rejection Ledger</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th>Commit SHA</th>
+          <th>Task Key</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>nightshift/fix-aakliaith1jzqelm9jvv</td>
+          <td><code>77850885</code></td>
+          <td>AaKLIaith1JzQELM9JVV</td>
+          <td><span class="pill pill-merged">merged</span></td>
+        </tr>
+        <tr>
+          <td>nightshift/fix-aakliahih1jzqelm9jvr</td>
+          <td><code>595d1fe9</code></td>
+          <td>AaKLIahih1JzQELM9JVR</td>
+          <td><span class="pill pill-merged">merged</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>AaKLIai2h1JzQELM9JVX</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>AaKLJJ1MInGw9lhERrmu</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+        <tr>
+          <td>nightshift/fix-aakliaiyh1jzqelm9jvw</td>
+          <td><code>c6ebc0a5</code></td>
+          <td>AaKLIaiyh1JzQELM9JVW</td>
+          <td><span class="pill pill-merged">merged</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>finops-parser-fix</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+        <tr>
+          <td>nightshift/fix-finops-ledger-tests</td>
+          <td><code>4a24a6ef</code></td>
+          <td>finops-ledger-tests</td>
+          <td><span class="pill pill-merged">merged</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>finops-alerts-fix</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>cli-coverage-boost</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+        <tr>
+          <td>—</td>
+          <td><code>—</code></td>
+          <td>duplication-polish</td>
+          <td><span class="pill pill-rejected">rejected</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="failure-box">
+      <h3>⚠️ Honest Failure Analysis</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Task Key</th>
+            <th>Rule</th>
+            <th>Status</th>
+            <th>Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>AaKLIai2h1JzQELM9JVX</td>
+            <td>javascript:S2245</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>gh pr merge 4 --merge --delete-branch failed: error connecting to api.github.com
+check your internet connection or https://githubstatus.com
+</td>
+          </tr>
+          <tr>
+            <td>AaKLJJ1MInGw9lhERrmu</td>
+            <td>javascript:S2245</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>local_tests_failed</td>
+          </tr>
+          <tr>
+            <td>finops-parser-fix</td>
+            <td>nightshift:clean-code</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>local_tests_failed</td>
+          </tr>
+          <tr>
+            <td>finops-alerts-fix</td>
+            <td>nightshift:cognitive-complexity</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>git push -u origin nightshift/fix-finops-alerts-fix failed: fatal: unable to access &#39;https://github.com/oxkirisaki/nightshift-steward.git/&#39;: Could not resolve host: github.com
+</td>
+          </tr>
+          <tr>
+            <td>cli-coverage-boost</td>
+            <td>nightshift:coverage-gate</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>local_tests_failed</td>
+          </tr>
+          <tr>
+            <td>duplication-polish</td>
+            <td>nightshift:duplication-audit</td>
+            <td><span class="pill pill-rejected">rejected</span></td>
+            <td>sonar_gate_ERROR</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h2>Recent Timeline</h2>
+    <ul class="timeline">
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">pace_wait</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">task_claimed</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">task_claimed</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">omega_handoff</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">omega_handoff</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">omega_handoff</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">omega_handoff</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">checkpoint</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">checkpoint</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">checkpoint</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">tests_checked</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">pr_create_failed</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">checkpoint</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">sonar_gate_checked</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">checkpoint</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">task_rejected</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">task_finished</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">run_finished</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">run_finished</span>
+      </li>
+      <li>
+        <span class="timeline-time"></span>
+        <span class="timeline-event">run_finished</span>
+      </li>
+    </ul>
+    <hr>
+    <h2>Run Metadata</h2>
+    <div class="metadata">
+      <p><strong>Total Tasks:</strong> 10</p>
+      <p><strong>Merged:</strong> 4</p>
+      <p><strong>Rejected:</strong> 6</p>
+      <p><strong>Blocked:</strong> 0</p>
+      <p><strong>Pending:</strong> 0</p>
+      <p><strong>In Progress:</strong> 0</p>
+      <p><strong>Total Attempts:</strong> 10</p>
+      <p><strong>Pull-the-Plug Resumptions:</strong> 0</p>
+      <p><strong>Elapsed Minutes:</strong> 429</p>
+      <p><strong>Estimated NIM Cost:</strong> $0.00</p>
+      <p><strong>Events Recorded:</strong> 173</p>
+    </div>
+  </div>
+</body>
+</html>

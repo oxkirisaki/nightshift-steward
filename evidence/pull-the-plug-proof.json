@@ -1,0 +1,79 @@
+﻿{
+  "killResult": {
+    "code": null,
+    "signal": "SIGKILL"
+  },
+  "beforeResumeStatuses": [
+    {
+      "key": "PT-1",
+      "status": "merged"
+    },
+    {
+      "key": "PT-2",
+      "status": "in_progress"
+    }
+  ],
+  "afterResumeStatuses": [
+    {
+      "key": "PT-1",
+      "status": "merged"
+    },
+    {
+      "key": "PT-2",
+      "status": "merged"
+    }
+  ],
+  "resumptions": 1,
+  "executionOrder": [
+    "crash:PT-1",
+    "crash:PT-2",
+    "resume:PT-2"
+  ],
+  "repeatedPT1OnResume": false,
+  "eventTypes": [
+    "run_started",
+    "run_started",
+    "task_claimed",
+    "task_claimed",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "checkpoint",
+    "checkpoint",
+    "checkpoint",
+    "tests_checked",
+    "checkpoint",
+    "sonar_gate_checked",
+    "checkpoint",
+    "task_merged",
+    "task_finished",
+    "task_claimed",
+    "task_claimed",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "checkpoint",
+    "run_resumed",
+    "run_resumed",
+    "task_claimed",
+    "task_claimed",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "omega_handoff",
+    "checkpoint",
+    "checkpoint",
+    "checkpoint",
+    "tests_checked",
+    "checkpoint",
+    "sonar_gate_checked",
+    "checkpoint",
+    "task_merged",
+    "task_finished",
+    "run_finished",
+    "run_finished",
+    "run_finished"
+  ]
+}
