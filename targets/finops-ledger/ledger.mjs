@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export function computeMonthlySpend(records) {
   const monthly = {};
   
@@ -57,9 +59,8 @@ export function allocateSharedCosts(records, teamWeights) {
 }
 
 export function buildAuditToken(prefix) {
-  const randomPart = Math.random().toString(36).substring(2, 15);
+  const randomPart = randomUUID().replace(/-/g, "").substring(0, 13);
   const timestamp = Date.now().toString(36);
-  const unusedParam = 'legacy_token_v2';
   
   return `${prefix}-${randomPart}-${timestamp}`;
 }
