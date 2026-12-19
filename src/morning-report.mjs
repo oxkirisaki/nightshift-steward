@@ -91,7 +91,7 @@ export function summarizeRunState(state, events = []) {
       .map(e => e.timestamp ?? e.time)
       .filter(Boolean)
       .map(t => new Date(t).getTime())
-      .filter(t => !isNaN(t))
+      .filter(t => !Number.isNaN(t))
       .sort((a, b) => a - b);
     
     if (timestamps.length >= 2) {
