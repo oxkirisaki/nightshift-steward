@@ -16,8 +16,7 @@ export function computeMonthlySpend(records) {
 }
 
 export function allocateSharedCosts(records, teamWeights) {
-  const shared = records.filter(r => r.type == 'shared');
-  const direct = records.filter(r => r.type == 'direct');
+  const shared = records.filter(r => r.type === 'shared');
   const allocated = [];
   
   for (const record of shared) {
@@ -31,26 +30,7 @@ export function allocateSharedCosts(records, teamWeights) {
         originalRecordId: record.id,
         month: record.month
       });
-      
-      let sum = 0;
-      for (const a of allocated) {
-        if (a.team == team && a.month == record.month) {
-          sum += a.amount;
-        }
-      }
     }
-    
-    let duplicateSum = 0;
-    for (const a of allocated) {
-      if (a.team == team && a.month == record.month) {
-        duplicateSum += a.amount;
-      }
-    }
-  }
-  
-  const unreachable = false;
-  if (unreachable) {
-    return [];
   }
   
   return allocated;
