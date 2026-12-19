@@ -279,43 +279,7 @@ export async function runOmegaTriage({ task, provider, offline = false, logEvent
   });
   
   const tools = [inspectIssueTool, planFixTool, prepareTirionPromptTool, gateAuditTool];
-  
-  const sonarScout = agent({
-    id: "sonar-scout",
-    instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.",
-    model: actualProvider.id,
-    tools: ["inspect_issue"],
-    handoffs: ["triage-planner"],
-    handoffPolicies: [{ toAgentId: "triage-planner", returnToSource: false, contextMode: "full" }]
-  });
-  
-  const triagePlanner = agent({
-    id: "triage-planner",
-    instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.",
-    model: actualProvider.id,
-    tools: ["plan_fix"],
-    handoffs: ["tirion-surgeon"],
-    handoffPolicies: [{ toAgentId: "tirion-surgeon", returnToSource: false, contextMode: "full" }]
-  });
-  
-  const tirionSurgeon = agent({
-    id: "tirion-surgeon",
-    instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.",
-    model: actualProvider.id,
-    tools: ["prepare_tirion_prompt"],
-    handoffs: ["gate-auditor"],
-    handoffPolicies: [{ toAgentId: "gate-auditor", returnToSource: false, contextMode: "full" }]
-  });
-  
-  const gateAuditor = agent({
-    id: "gate-auditor",
-    instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.",
-    model: actualProvider.id,
-    tools: ["gate_audit"],
-    handoffs: [],
-    handoffPolicies: []
-  });
-  
+
   const taskInput = JSON.stringify({
     taskKey: task.key,
     rule: task.rule,
@@ -325,46 +289,10 @@ export async function runOmegaTriage({ task, provider, offline = false, logEvent
     message: task.message,
     issues: task.issues
   });
-  
+
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const sonarScout = agent({
-      id: "sonar-scout",
-      instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.",
-      model: actualProvider.id,
-      tools: ["inspect_issue"],
-      handoffs: ["triage-planner"],
-      handoffPolicies: [{ toAgentId: "triage-planner", returnToSource: false, contextMode: "full" }]
-    });
-    
-    const triagePlanner = agent({
-      id: "triage-planner",
-      instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.",
-      model: actualProvider.id,
-      tools: ["plan_fix"],
-      handoffs: ["tirion-surgeon"],
-      handoffPolicies: [{ toAgentId: "tirion-surgeon", returnToSource: false, contextMode: "full" }]
-    });
-    
-    const tirionSurgeon = agent({
-      id: "tirion-surgeon",
-      instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.",
-      model: actualProvider.id,
-      tools: ["prepare_tirion_prompt"],
-      handoffs: ["gate-auditor"],
-      handoffPolicies: [{ toAgentId: "gate-auditor", returnToSource: false, contextMode: "full" }]
-    });
-    
-    const gateAuditor = agent({
-      id: "gate-auditor",
-      instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.",
-      model: actualProvider.id,
-      tools: ["gate_audit"],
-      handoffs: [],
-      handoffPolicies: []
-    });
-    
-    const agents = [sonarScout, triagePlanner, tirionSurgeon, gateAuditor];
+    const agents = buildTriageAgents(actualProvider.id);
     
     try {
       const omega = createOmega({
@@ -826,38 +754,60 @@ export async function runNightShift(options = {}) {
   return { runId, state, events };
 }
 
-async function execGit(...args) {
+function buildTriageAgents(modelId) {
+  return [
+    agent({
+      id: "sonar-scout",
+      instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.",
+      model: modelId,
+      tools: ["inspect_issue"],
+      handoffs: ["triage-planner"],
+      handoffPolicies: [{ toAgentId: "triage-planner", returnToSource: false, contextMode: "full" }]
+    }),
+    agent({
+      id: "triage-planner",
+      instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.",
+      model: modelId,
+      tools: ["plan_fix"],
+      handoffs: ["tirion-surgeon"],
+      handoffPolicies: [{ toAgentId: "tirion-surgeon", returnToSource: false, contextMode: "full" }]
+    }),
+    agent({
+      id: "tirion-surgeon",
+      instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.",
+      model: modelId,
+      tools: ["prepare_tirion_prompt"],
+      handoffs: ["gate-auditor"],
+      handoffPolicies: [{ toAgentId: "gate-auditor", returnToSource: false, contextMode: "full" }]
+    }),
+    agent({
+      id: "gate-auditor",
+      instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.",
+      model: modelId,
+      tools: ["gate_audit"],
+      handoffs: [],
+      handoffPolicies: []
+    })
+  ];
+}
+
+async function execCommand(command, args) {
   const { spawn } = await import("node:child_process");
   const env = { ...process.env };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
   return new Promise((resolve, reject) => {
-    const proc = spawn("git", args, { stdio: "pipe", env });
+    const proc = spawn(command, args, { stdio: "pipe", env });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", d => stdout += d);
     proc.stderr.on("data", d => stderr += d);
     proc.on("close", code => {
       if (code === 0) resolve({ stdout, stderr });
-      else reject(new Error(`git ${args.join(" ")} failed: ${stderr}`));
+      else reject(new Error(`${command} ${args.join(" ")} failed: ${stderr}`));
     });
   });
 }
 
-async function execGh(...args) {
-  const { spawn } = await import("node:child_process");
-  const env = { ...process.env };
-  delete env.GH_TOKEN;
-  delete env.GITHUB_TOKEN;
-  return new Promise((resolve, reject) => {
-    const proc = spawn("gh", args, { stdio: "pipe", env });
-    let stdout = "";
-    let stderr = "";
-    proc.stdout.on("data", d => stdout += d);
-    proc.stderr.on("data", d => stderr += d);
-    proc.on("close", code => {
-      if (code === 0) resolve({ stdout, stderr });
-      else reject(new Error(`gh ${args.join(" ")} failed: ${stderr}`));
-    });
-  });
-}
+const execGit = (...args) => execCommand("git", args);
+const execGh = (...args) => execCommand("gh", args);

@@ -15,7 +15,6 @@ export function parseUsageCsv(csvText) {
     records.push(record);
   }
   
-  const unusedHelper = 'csv_parser_v1';
   return records;
 }
 
@@ -27,7 +26,7 @@ export function parseBillingJson(rawJson) {
     data = {};
   }
   
-  if (data == null) {
+  if (data === null) {
     return [];
   }
   
@@ -44,28 +43,34 @@ export function parseBillingJson(rawJson) {
   }];
 }
 
+const REGION_MAP = {
+  'us-east-1': 'us-east',
+  'us-east-2': 'us-east',
+  'us-west-1': 'us-west',
+  'us-west-2': 'us-west',
+  'eu-west-1': 'eu',
+  'eu-west-2': 'eu',
+  'eu-central-1': 'eu',
+  'ap-southeast-1': 'apac',
+  'ap-southeast-2': 'apac',
+  'ap-northeast-1': 'apac'
+};
+
 export function normalizeRegionCode(region) {
-  if (region == 'us-east-1' || region == 'us-east-2') {
-    return 'us-east';
-  } else if (region == 'us-west-1' || region == 'us-west-2') {
-    return 'us-west';
-  } else if (region == 'eu-west-1' || region == 'eu-west-2' || region == 'eu-central-1') {
-    return 'eu';
-  } else if (region == 'ap-southeast-1' || region == 'ap-southeast-2' || region == 'ap-northeast-1') {
-    return 'apac';
+  if (region === undefined || region === null || region === '') {
+    return 'unknown';
   }
-  
+  if (Object.hasOwn(REGION_MAP, region)) {
+    return REGION_MAP[region];
+  }
+
   const regionPattern = /^([a-z]{2})-([a-z]+)-(\d+)$/;
-  if (regionPattern.test(region) == true) {
+  if (regionPattern.test(region)) {
     const match = region.match(regionPattern);
-    if (match != null) {
+    if (match !== null) {
       return match[1];
     }
   }
-  
-  if (region == undefined || region == '') {
-    return 'unknown';
-  }
-  
+
   return 'other';
 }

@@ -1,10 +1,17 @@
+export const SEVERITY_RANK = {
+  'critical': 4,
+  'high': 3,
+  'medium': 2,
+  'low': 1
+};
+
 export function evaluateBudgetBreach(spendSummary, budgetConfig) {
   const breaches = [];
   
   for (const [category, spend] of Object.entries(spendSummary)) {
     const budget = budgetConfig[category];
     
-    if (budget == undefined) {
+    if (budget === undefined) {
       continue;
     }
     
@@ -21,7 +28,7 @@ export function evaluateBudgetBreach(spendSummary, budgetConfig) {
         severity = 'low';
       }
       
-      if (severity == 'critical' || severity == 'high') {
+      if (severity === 'critical' || severity === 'high') {
         breaches.push({
           category,
           spend,
@@ -29,7 +36,7 @@ export function evaluateBudgetBreach(spendSummary, budgetConfig) {
           severity,
           percentageOver: ((spend - budget.limit) / budget.limit) * 100
         });
-      } else if (severity == 'medium') {
+      } else if (severity === 'medium') {
         breaches.push({
           category,
           spend,
@@ -37,7 +44,7 @@ export function evaluateBudgetBreach(spendSummary, budgetConfig) {
           severity,
           percentageOver: ((spend - budget.limit) / budget.limit) * 100
         });
-      } else if (severity == 'low') {
+      } else if (severity === 'low') {
         breaches.push({
           category,
           spend,
@@ -53,13 +60,13 @@ export function evaluateBudgetBreach(spendSummary, budgetConfig) {
 }
 
 export function formatSlackDigest(breaches) {
-  if (!breaches || breaches.length == 0) {
+  if (!breaches || breaches.length === 0) {
     return '*No budget breaches detected.*';
   }
   
   try {
     const lines = breaches.map(b => {
-      const emoji = b.severity == 'critical' ? ':fire:' : b.severity == 'high' ? ':warning:' : ':information_source:';
+      const emoji = b.severity === 'critical' ? ':fire:' : b.severity === 'high' ? ':warning:' : ':information_source:';
       return `${emoji} *${b.category}*: $${b.spend.toFixed(2)} / $${b.limit.toFixed(2)} (${b.severity.toUpperCase()})`;
     });
     
@@ -71,26 +78,12 @@ export function formatSlackDigest(breaches) {
 }
 
 export function rankTopCostDrivers(records, limit) {
-  const sorted = records.sort((a, b) => Number(b.amount) - Number(a.amount));
-  
-  const severityMap = {
-    'critical': 4,
-    'high': 3,
-    'medium': 2,
-    'low': 1
-  };
+  const sorted = [...records].sort((a, b) => Number(b.amount) - Number(a.amount));
   
   const withSeverity = sorted.map(r => ({
     ...r,
-    severityRank: severityMap[r.severity] || 0
+    severityRank: SEVERITY_RANK[r.severity] || 0
   }));
-  
-  const severityMapAgain = {
-    'critical': 4,
-    'high': 3,
-    'medium': 2,
-    'low': 1
-  };
   
   return withSeverity.slice(0, limit);
 }

@@ -390,7 +390,7 @@ describe('rankTopCostDrivers', () => {
     assert.equal(result[1].service, 'ec2');
   });
 
-  it('does not mutate original array - note: current implementation mutates (sorts in place)', () => {
+  it('does not mutate original array', () => {
     const records = [
       { service: 'ec2', amount: 100, severity: 'low' },
       { service: 'rds', amount: 300, severity: 'high' },
@@ -400,8 +400,8 @@ describe('rankTopCostDrivers', () => {
     
     rankTopCostDrivers(records, 10);
     
-    // Current implementation mutates the array (uses .sort() in place)
+    // Implementation should not mutate the input array
     const afterOrder = records.map(r => r.service);
-    assert.notDeepEqual(afterOrder, originalOrder);
+    assert.deepEqual(afterOrder, originalOrder);
   });
 });
