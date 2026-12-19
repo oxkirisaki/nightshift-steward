@@ -1,0 +1,133 @@
+{
+  "test": "real_os_cli_sigkill_and_resume",
+  "verifiedAt": "2026-12-19T13:26:08.294Z",
+  "command": "node src/cli.mjs run --run-id real-cli-ptp-dec19 --target <external-repo> --offline --dry-run",
+  "startedAt": "2026-12-19T13:26:02.756Z",
+  "killResult": {
+    "signal": "SIGKILL",
+    "eventsCapturedBeforeKill": 5
+  },
+  "beforeResumeStatus": "running",
+  "beforeResumeResumptions": 0,
+  "beforeResumeTasks": [
+    {
+      "key": "EXT-1",
+      "status": "dry_run",
+      "attempts": 1
+    },
+    {
+      "key": "EXT-2",
+      "status": "pending",
+      "attempts": 0
+    },
+    {
+      "key": "EXT-3",
+      "status": "pending",
+      "attempts": 0
+    }
+  ],
+  "resumeExitCode": 0,
+  "resumeSummaryStdout": {
+    "runId": "real-cli-ptp-dec19",
+    "status": "completed",
+    "tasksTotal": 3,
+    "tasksMerged": 0,
+    "tasksRejected": 0,
+    "tasksPending": 0
+  },
+  "resumeStderr": null,
+  "afterResumeStatus": "completed",
+  "afterResumeResumptions": 1,
+  "afterResumeTasks": [
+    {
+      "key": "EXT-1",
+      "status": "dry_run",
+      "attempts": 1
+    },
+    {
+      "key": "EXT-2",
+      "status": "dry_run",
+      "attempts": 1
+    },
+    {
+      "key": "EXT-3",
+      "status": "dry_run",
+      "attempts": 1
+    }
+  ],
+  "repeatedEXT1OnResume": false,
+  "morningReportResumptionLine": "| Pull-the-Plug Resumptions | 1 |",
+  "morningReportHtmlShowsResumption1": true,
+  "eventSequence": [
+    {
+      "type": "run_started",
+      "taskKey": null,
+      "status": null
+    },
+    {
+      "type": "task_claimed",
+      "taskKey": "EXT-1",
+      "status": null
+    },
+    {
+      "type": "dry_run_task",
+      "taskKey": "EXT-1",
+      "status": null
+    },
+    {
+      "type": "task_finished",
+      "taskKey": "EXT-1",
+      "status": null
+    },
+    {
+      "type": "pace_wait",
+      "taskKey": "EXT-1",
+      "status": null
+    },
+    {
+      "type": "run_resumed",
+      "taskKey": null,
+      "status": null
+    },
+    {
+      "type": "task_claimed",
+      "taskKey": "EXT-2",
+      "status": null
+    },
+    {
+      "type": "dry_run_task",
+      "taskKey": "EXT-2",
+      "status": null
+    },
+    {
+      "type": "task_finished",
+      "taskKey": "EXT-2",
+      "status": null
+    },
+    {
+      "type": "task_claimed",
+      "taskKey": "EXT-3",
+      "status": null
+    },
+    {
+      "type": "dry_run_task",
+      "taskKey": "EXT-3",
+      "status": null
+    },
+    {
+      "type": "task_finished",
+      "taskKey": "EXT-3",
+      "status": null
+    },
+    {
+      "type": "run_finished",
+      "taskKey": null,
+      "status": "completed"
+    },
+    {
+      "type": "run_summary",
+      "taskKey": null,
+      "status": "completed"
+    }
+  ]
+}

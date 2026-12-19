@@ -89,6 +89,7 @@ async function runCommand(flags) {
   const reportsDir = flags["reports-dir"] || "reports";
   const secretsPath = flags.secrets;
   const backlogPath = flags.backlog;
+  const targetRepo = flags.target ? resolve(flags.target) : undefined;
   
   const secrets = loadNightShiftSecrets(secretsPath);
   for (const [key, value] of Object.entries(secrets)) {
@@ -116,7 +117,8 @@ async function runCommand(flags) {
     dryRun,
     tasks: offline ? extraTasks : undefined,
     extraTasks: offline ? undefined : extraTasks,
-    secretsPath
+    secretsPath,
+    targetRepo
   });
   
   // Sanitize output: only include safe summary fields, not the full state/events

@@ -457,8 +457,12 @@ export async function runNightShift(options = {}) {
     dryRun = false,
     handlers = {},
     runId: providedRunId,
-    sonarClient: injectedSonarClient
+    sonarClient: injectedSonarClient,
+    targetRepo
   } = options;
+  const repoRoot = resolve(targetRepo || process.cwd());
+  const gitExec = (...args) => execCommand("git", args, repoRoot);
+  const ghExec = (...args) => execCommand("gh", args, repoRoot);
   
   // Ensure OMEGA_STORE_KEY is set before calling Omega runtime stores
   const storeKeyRegex = /^([0-9a-fA-F]{64}|[A-Za-z0-9+/]{43}=)$/;
@@ -529,12 +533,6 @@ export async function runNightShift(options = {}) {
   // Track PR numbers per branch for this run
   const prByBranch = new Map();
   
-  if (!resumed) {
-    logEvent({ type: "run_started", runId, taskCount: tasks.length });
-  } else {
-    logEvent({ type: "run_resumed", runId });
-  }
-  
   let metricsBefore = null;
   if (sonarClient) {
     metricsBefore = await sonarClient.fetchMetrics({ branch: "main" });
@@ -543,20 +541,19 @@ export async function runNightShift(options = {}) {
   }
   
   const deadline = Date.now() + hours * 60 * 60 * 1000;
+  let finishReason = "completed";
   
   while (true) {
     if (Date.now() > deadline) {
-      logEvent({ type: "run_finished", reason: "deadline_reached" });
+      finishReason = "deadline_reached";
       break;
     }
     
     const task = claimNextTask(statePath, runLogPath, state);
     if (!task) {
-      logEvent({ type: "run_finished", reason: "no_pending_tasks" });
+      finishReason = "no_pending_tasks";
       break;
     }
-    
-    logEvent({ type: "task_claimed", taskKey: task.key });
     
     if (!dryRun) {
       // Wrap per-task execution in resilient try/catch so unexpected errors reject only that task
@@ -587,23 +584,23 @@ export async function runNightShift(options = {}) {
             }
           },
           handlers: {
-            repoRoot: process.cwd(),
+            repoRoot,
             providerProfile: handlers.providerProfile || (taskIndex % 2 === 0 ? "nvidia" : "nvidia2"),
             model: handlers.model || "nvidia/nemotron-3-ultra-550b-a55b",
-            gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("reset", "--hard", "HEAD"); await execGit("checkout", "-f", "main"); }),
-            gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await execGit("checkout", "-B", branch); }),
+            gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await gitExec("reset", "--hard", "HEAD"); await gitExec("checkout", "-f", "main"); }),
+            gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await gitExec("checkout", "-B", branch); }),
             gitCommitAndPush: handlers.gitCommitAndPush || (async (branch) => {
-              await execGit("add", "-A");
-              const { stdout: statusOut } = await execGit("status", "--porcelain");
+              await gitExec("add", "-A");
+              const { stdout: statusOut } = await gitExec("status", "--porcelain");
               if (statusOut.trim().length > 0) {
-                await execGit("commit", "-m", `nightshift: fix ${task.key}`);
-                await execGit("push", "-u", "origin", branch);
+                await gitExec("commit", "-m", `nightshift: fix ${task.key}`);
+                await gitExec("push", "-u", "origin", branch);
               } else {
                 // Nothing to commit, just push to ensure branch exists on remote
-                await execGit("push", "-u", "origin", branch).catch(() => {});
+                await gitExec("push", "-u", "origin", branch).catch(() => {});
               }
               // Only proceed with PR if there are commits on this branch vs main
-              const { stdout: revCountOut } = await execGit("rev-list", "--count", "main..HEAD");
+              const { stdout: revCountOut } = await gitExec("rev-list", "--count", "main..HEAD");
               const revCount = Number.parseInt(revCountOut.trim(), 10);
               if (revCount === 0) {
                 logEvent({ type: "pr_skipped_empty", taskKey: task.key, branch });
@@ -611,7 +608,7 @@ export async function runNightShift(options = {}) {
               }
               // Check if PR already exists for this branch
               try {
-                const { stdout: prViewOut } = await execGh("pr", "view", branch, "--json", "number,state");
+                const { stdout: prViewOut } = await ghExec("pr", "view", branch, "--json", "number,state");
                 const prData = JSON.parse(prViewOut);
                 if (prData.number && prData.state === "OPEN") {
                   prByBranch.set(branch, prData.number);
@@ -623,7 +620,7 @@ export async function runNightShift(options = {}) {
               } catch {
                 // No PR exists or not open, create one
                 try {
-                  const { stdout: prCreateOut } = await execGh("pr", "create", "--base", "main", "--head", branch, "--title", "nightshift: " + task.title, "--body", "Automated Night Shift remediation via Omega + Tirion for " + task.key);
+                  const { stdout: prCreateOut } = await ghExec("pr", "create", "--base", "main", "--head", branch, "--title", "nightshift: " + task.title, "--body", "Automated Night Shift remediation via Omega + Tirion for " + task.key);
                   const prMatch = prCreateOut.match(/\/pull\/(\d+)/);
                   const prNumber = prMatch?.[1];
                   if (prNumber) {
@@ -638,30 +635,30 @@ export async function runNightShift(options = {}) {
             gitMergeToMain: handlers.gitMergeToMain || (async (branch) => {
               const prNum = prByBranch.get(branch);
               if (prNum) {
-                await execGh("pr", "merge", String(prNum), "--merge", "--delete-branch");
+                await ghExec("pr", "merge", String(prNum), "--merge", "--delete-branch");
               } else {
-                await execGit("checkout", "main");
-                await execGit("merge", "--no-ff", branch);
-                await execGit("push", "origin", "main");
+                await gitExec("checkout", "main");
+                await gitExec("merge", "--no-ff", branch);
+                await gitExec("push", "origin", "main");
               }
-              await execGit("checkout", "-f", "main");
-              await execGit("pull", "--ff-only", "origin", "main");
+              await gitExec("checkout", "-f", "main");
+              await gitExec("pull", "--ff-only", "origin", "main");
             }),
             gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => {
               const prNum = prByBranch.get(branch);
               if (prNum) {
-                await execGh("pr", "close", String(prNum), "--delete-branch").catch(() => {});
+                await ghExec("pr", "close", String(prNum), "--delete-branch").catch(() => {});
               }
-              await execGit("checkout", "main").catch(() => {});
-              await execGit("branch", "-D", branch).catch(() => {});
-              await execGit("push", "origin", "--delete", branch).catch(() => {});
+              await gitExec("checkout", "main").catch(() => {});
+              await gitExec("branch", "-D", branch).catch(() => {});
+              await gitExec("push", "origin", "--delete", branch).catch(() => {});
             }),
-            gitGetLastCommitSha: handlers.gitGetLastCommitSha || (async () => { const { stdout } = await execGit("rev-parse", "HEAD"); return stdout.trim(); }),
+            gitGetLastCommitSha: handlers.gitGetLastCommitSha || (async () => { const { stdout } = await gitExec("rev-parse", "HEAD"); return stdout.trim(); }),
             runTirionTask: handlers.runTirionTask || runTirionTask,
             runTests: handlers.runTests || (async () => {
               const { execSync } = await import("node:child_process");
               try {
-                execSync("npm run test:coverage", { stdio: "inherit", timeout: 180000 });
+                execSync("npm run test:coverage", { stdio: "inherit", timeout: 180000, cwd: repoRoot });
                 return true;
               } catch {
                 return false;
@@ -744,12 +741,11 @@ export async function runNightShift(options = {}) {
     saveStateAtomic(statePath, state);
   }
   
+  finishRun(statePath, runLogPath, state, "completed");
+  logEvent({ type: "run_summary", runId, status: "completed", reason: finishReason, tasksTotal: state.tasks.length });
+  
   const events = readRunEvents(runLogPath);
   await writeMorningReports({ state, events, outDir: reportsDir });
-  
-  finishRun(statePath, runLogPath, state, "completed");
-  
-  logEvent({ type: "run_finished", runId, status: "completed" });
   
   return { runId, state, events };
 }
@@ -776,13 +772,13 @@ function buildTriageAgents(modelId) {
   );
 }
 
-async function execCommand(command, args) {
+async function execCommand(command, args, cwd = process.cwd()) {
   const { spawn } = await import("node:child_process");
   const env = { ...process.env };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
   return new Promise((resolve, reject) => {
-    const proc = spawn(command, args, { stdio: "pipe", env });
+    const proc = spawn(command, args, { stdio: "pipe", env, cwd });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", d => stdout += d);
@@ -793,6 +789,3 @@ async function execCommand(command, args) {
     });
   });
 }
-
-const execGit = (...args) => execCommand("git", args);
-const execGh = (...args) => execCommand("gh", args);

@@ -74,17 +74,21 @@ All sanitized verification artifacts from the real **7h 09m (`429 min`)** unatte
 - **Live SonarCloud Overview:** [oxkirisaki/nightshift-steward](https://sonarcloud.io/project/overview?id=oxkirisaki_nightshift-steward)
 - **Morning Report:** [`evidence/morning-report.html`](evidence/morning-report.html) · [`evidence/morning-report.md`](evidence/morning-report.md)
 - **Sanitized 7h 09m Run Log:** [`evidence/shift-dec19-summary.jsonl`](evidence/shift-dec19-summary.jsonl) (`4` PRs merged: `#2`, `#3`, `#6`, `#7`; `6` honest rejections including transient network/DNS errors, `local_tests_failed`, and `sonar_gate_ERROR`)
-- **Pull-the-Plug (`SIGKILL`) Proof:** [`evidence/pull-the-plug-proof.json`](evidence/pull-the-plug-proof.json) (`killResult.signal: "SIGKILL"`, `resumptions: 1`, `executionOrder: ["crash:PT-1", "crash:PT-2", "resume:PT-2"]`, `repeatedPT1OnResume: false`)
+- **Pull-the-Plug (`SIGKILL`) Proofs:**
+  - Task-level `in_progress` crash/resume: [`evidence/pull-the-plug-proof.json`](evidence/pull-the-plug-proof.json) (`killResult.signal: "SIGKILL"`, `resumptions: 1`, `executionOrder: ["crash:PT-1", "crash:PT-2", "resume:PT-2"]`, `repeatedPT1OnResume: false`)
+  - Real OS CLI `SIGKILL` & resume on external `--target` repo: [`evidence/real-cli-pull-the-plug-proof.json`](evidence/real-cli-pull-the-plug-proof.json) (`killResult.signal: "SIGKILL"`, `afterResumeResumptions: 1`, `morningReportResumptionLine: "| Pull-the-Plug Resumptions | 1 |"`, `repeatedEXT1OnResume: false`, zero duplicate lifecycle events)
 
-### SonarQube Cloud Metrics (`main` — Before vs After)
+### SonarQube Cloud Metrics (`main` — Transparent Timeline)
 
-| Metric | Run Baseline (`shift-dec19`) | After Run (`shift-dec19`) | Final `main` (`53be393`) |
+> **Honesty note:** At the end of the unattended `7h 09m` run (`shift-dec19`), SonarQube Cloud was still `ERROR` (`7→3` vulns, `4→3` smells, `4.5%` dup, `Pull-the-Plug Resumptions: 0` because that run did not crash). Subsequent cleanup/refactor/test passes (`e8fda69`, `53be393`, plus report/CLI hardening) drove `main` to **`OK` (`Passed`), `0` issues, `0.0%` duplication, and `A/A/A/A` ratings**.
+
+| Metric | Run Baseline (`shift-dec19`) | After Run (`shift-dec19`) | Final `main` (Verified CI) |
 | :--- | :---: | :---: | :---: |
 | **Quality Gate** | `ERROR` | `ERROR` | **`OK` (`Passed`)** |
 | **Vulnerabilities** | `7` | `3` (`-4`) | **`0` (Rating A)** |
 | **Bugs** | `0` | `0` | **`0` (Rating A)** |
 | **Code Smells** | `4` | `3` (`-1`) | **`0` (Rating A)** |
-| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`86.9%` (`170/170` tests pass)** |
+| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`86.9%` SonarCloud · `89.5%` local (`174/174` tests)** |
 | **Duplication** | `4.5%` | `4.5%` | **`0.0%`** |
 
 ### Screenshots
@@ -140,8 +144,8 @@ npm run test:coverage
 # Scan SonarQube project (Quality Gate + metrics + top issues)
 node src/cli.mjs scan [--secrets <path>] [--branch main]
 
-# Run overnight remediation (default 6.5 hours, 50 tasks max)
-node src/cli.mjs run [--hours 6.5] [--pace-sec 60] [--max-tasks 50] \
+# Run overnight remediation against any target repo (default: current directory)
+node src/cli.mjs run [--target /path/to/repo] [--hours 6.5] [--pace-sec 60] [--max-tasks 50] \
                      [--state-dir state] [--reports-dir reports] \
                      [--secrets <path>] [--run-id <custom>] \
                      [--offline] [--dry-run] [--backlog <path>]
@@ -154,6 +158,7 @@ node src/cli.mjs report --run-id <runId> [--state-dir state] [--reports-dir repo
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--target` | `process.cwd()` | External target repository path for `git`, `gh`, and `npm run test:coverage` |
 | `--hours` | `6.5` | Maximum run time (hours) |
 | `--pace-sec` | `60` | Seconds to wait between tasks |
 | `--max-tasks` | `50` | Hard cap on tasks this run |

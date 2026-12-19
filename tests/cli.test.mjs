@@ -48,11 +48,11 @@ describe("cli.mjs", () => {
       });
     });
 
-    test("parses run command with boolean flags", () => {
-      const result = parseCliArgs(["run", "--offline", "--dry-run", "--run-id", "test-run", "--hours", "8"]);
+    test("parses run command with boolean flags and --target", () => {
+      const result = parseCliArgs(["run", "--offline", "--dry-run", "--run-id", "test-run", "--hours", "8", "--target", "/tmp/external-repo"]);
       deepStrictEqual(result, {
         command: "run",
-        flags: { offline: true, "dry-run": true, "run-id": "test-run", hours: "8" }
+        flags: { offline: true, "dry-run": true, "run-id": "test-run", hours: "8", target: "/tmp/external-repo" }
       });
     });
 
@@ -213,6 +213,25 @@ describe("cli.mjs", () => {
       // Check that state file was created
       const stateFiles = await import("node:fs/promises").then(fs => fs.readdir(stateDir));
       ok(stateFiles.length > 0, "State file should be created");
+    });
+
+    test("handles --target flag with offline dry-run", async () => {
+      const externalDir = join(tempDir, "external-repo");
+      await mkdir(externalDir, { recursive: true });
+      await runCommand({
+        secrets: secretsPath,
+        backlog: backlogPath,
+        offline: "true",
+        "dry-run": "true",
+        "run-id": "target-run-1",
+        "state-dir": stateDir,
+        "reports-dir": reportsDir,
+        target: externalDir,
+        "pace-sec": "0"
+      });
+      const summary = JSON.parse(consoleLogs[0]);
+      strictEqual(summary.runId, "target-run-1");
+      strictEqual(summary.status, "completed");
     });
 
     test("handles missing backlog file gracefully", async () => {

@@ -115,6 +115,18 @@ describe('morning-report', () => {
       const result = summarizeRunState(state, events);
       assert.equal(result.totals.elapsedMinutes, 30);
     });
+
+    test('reads top-level state.resumptions without double-counting tasks', () => {
+      const state = {
+        resumptions: 3,
+        tasks: [
+          { key: 'TASK-1', status: 'merged', resumptions: 1 },
+          { key: 'TASK-2', status: 'merged', resumptions: 2 }
+        ]
+      };
+      const result = summarizeRunState(state);
+      assert.equal(result.totals.resumptions, 3);
+    });
   });
 
   describe('buildMorningReportMarkdown', () => {
@@ -278,6 +290,30 @@ describe('morning-report', () => {
       };
       const html = buildMorningReportHtml({ state });
       assert.ok(html.includes('Failed'));
+    });
+
+    test('shows Final Main Gate as Passed when state.finalQualityGate is OK even with rejections', () => {
+      const state = {
+        finalQualityGate: 'OK',
+        tasks: [{ key: 'A', status: 'rejected', rejectionRule: 'bugs' }]
+      };
+      const html = buildMorningReportHtml({ state });
+      assert.ok(html.includes('Final Main Gate'));
+      assert.ok(html.includes('Passed'));
+    });
+
+    test('marks positive coverage delta as green and renders event.ts timeline timestamps', () => {
+      const state = {
+        tasks: [],
+        metricsBefore: { bugs: 1, coverage: 77.3 },
+        metricsAfter: { bugs: 2, coverage: 86.9 }
+      };
+      const events = [{ ts: '2026-12-19T12:00:00.000Z', type: 'run_resumed' }];
+      const html = buildMorningReportHtml({ state, events });
+      assert.ok(html.includes('sonar-delta negative">+9.6'));
+      assert.ok(html.includes('sonar-delta positive">+1'));
+      assert.ok(html.includes('run_resumed'));
+      assert.ok(!html.includes('<span class="timeline-time"></span>'));
     });
   });
 

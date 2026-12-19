@@ -38,17 +38,20 @@ export function summarizeRunState(state, events = []) {
     pending: 0,
     inProgress: 0,
     attempts: 0,
-    resumptions: 0,
+    resumptions: state?.resumptions !== undefined ? Number(state.resumptions) || 0 : 0,
     elapsedMinutes: 0,
     estimatedSpendUsd: 0.00
   };
   
   const failures = [];
+  const hasStateResumptions = state?.resumptions !== undefined;
   
   for (const task of tasks) {
     const status = task.status ?? 'pending';
     totals.attempts += task.attempts ?? 1;
-    totals.resumptions += task.resumptions ?? 0;
+    if (!hasStateResumptions) {
+      totals.resumptions += task.resumptions ?? 0;
+    }
     
     switch (status) {
       case 'merged':
@@ -351,8 +354,8 @@ export function buildMorningReportHtml({ state, events = [] }) {
         <div class="kpi-value green">${totals.merged}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Sonar Quality Gate</div>
-        <div class="kpi-value">${totals.rejected === 0 ? 'Passed' : 'Failed'}</div>
+        <div class="kpi-label">${state?.finalQualityGate ? 'Final Main Gate' : 'Sonar Quality Gate'}</div>
+        <div class="kpi-value ${state?.finalQualityGate ? (state.finalQualityGate === 'OK' ? 'green' : 'red') : (totals.rejected === 0 ? 'green' : 'red')}">${state?.finalQualityGate ? (state.finalQualityGate === 'OK' ? 'Passed' : 'Failed') : (totals.rejected === 0 ? 'Passed' : 'Failed')}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Pull-the-Plug Resumptions</div>
@@ -368,11 +371,11 @@ export function buildMorningReportHtml({ state, events = [] }) {
     <div class="sonar-comparison">`;
 
   const sonarMetrics = [
-    { key: 'bugs', label: 'Bugs' },
-    { key: 'vulnerabilities', label: 'Vulnerabilities' },
-    { key: 'code_smells', label: 'Code Smells' },
-    { key: 'coverage', label: 'Coverage %' },
-    { key: 'duplicated_lines_density', label: 'Duplication %' }
+    { key: 'bugs', label: 'Bugs', higherIsBetter: false },
+    { key: 'vulnerabilities', label: 'Vulnerabilities', higherIsBetter: false },
+    { key: 'code_smells', label: 'Code Smells', higherIsBetter: false },
+    { key: 'coverage', label: 'Coverage %', higherIsBetter: true },
+    { key: 'duplicated_lines_density', label: 'Duplication %', higherIsBetter: false }
   ];
   
   for (const m of sonarMetrics) {
@@ -383,7 +386,10 @@ export function buildMorningReportHtml({ state, events = [] }) {
     if (typeof before === 'number' && typeof after === 'number') {
       const diff = Number((after - before).toFixed(1));
       delta = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '0';
-      deltaClass = diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral';
+      if (diff !== 0) {
+        const improved = m.higherIsBetter ? diff > 0 : diff < 0;
+        deltaClass = improved ? 'negative' : 'positive';
+      }
     }
     html += `
       <div class="sonar-card">
@@ -475,7 +481,7 @@ export function buildMorningReportHtml({ state, events = [] }) {
     <ul class="timeline">`;
     
     for (const event of events.slice(-20)) {
-      const time = event.timestamp ?? event.time ?? '';
+      const time = event.ts ?? event.timestamp ?? event.time ?? '';
       const formattedTime = time ? new Date(time).toLocaleTimeString() : '';
       html += `
       <li>
