@@ -78,14 +78,14 @@ All sanitized verification artifacts from the real **7h 09m (`429 min`)** unatte
 
 ### SonarQube Cloud Metrics (`main` — Before vs After)
 
-| Metric | Run Baseline (`shift-dec19`) | After Run (`shift-dec19`) | Final `main` (`e8fda69`) |
+| Metric | Run Baseline (`shift-dec19`) | After Run (`shift-dec19`) | Final `main` (`53be393`) |
 | :--- | :---: | :---: | :---: |
 | **Quality Gate** | `ERROR` | `ERROR` | **`OK` (`Passed`)** |
 | **Vulnerabilities** | `7` | `3` (`-4`) | **`0` (Rating A)** |
 | **Bugs** | `0` | `0` | **`0` (Rating A)** |
 | **Code Smells** | `4` | `3` (`-1`) | **`0` (Rating A)** |
-| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`83.1%` (`156/156` tests pass)** |
-| **Duplication** | `4.5%` | `4.5%` | **`1.3%`** |
+| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`86.9%` (`170/170` tests pass)** |
+| **Duplication** | `4.5%` | `4.5%` | **`0.0%`** |
 
 ### Screenshots
 
