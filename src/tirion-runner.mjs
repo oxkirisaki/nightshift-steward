@@ -2,6 +2,7 @@ import { FileSubagentSessionStore, LocalSandbox, SubagentSupervisor, createShell
 import { existsSync, mkdirSync, writeFileSync, unlinkSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
 
 export function resolveTirionBinary() {
   if (process.env.TIRION_BIN) {
@@ -34,8 +35,6 @@ export function buildTirionProfile({
     USERPROFILE: process.env.USERPROFILE,
     HOME: process.env.HOME,
     SYSTEMROOT: process.env.SYSTEMROOT,
-    TEMP: process.env.TEMP,
-    TMP: process.env.TMP,
     ...env,
   };
   // Intentionally omit SONAR_TOKEN and GITHUB_TOKEN
@@ -76,8 +75,9 @@ export async function runTirionTask({
 }) {
   mkdirSync(stateDir, { recursive: true });
 
-  const promptFilePath = join(stateDir, `prompt-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
-  const resultFilePath = resultFileOverride ?? join(stateDir, `result-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+  const randomSuffix = randomBytes(8).toString("hex");
+  const promptFilePath = join(stateDir, `prompt-${Date.now()}-${randomSuffix}.txt`);
+  const resultFilePath = resultFileOverride ?? join(stateDir, `result-${Date.now()}-${randomSuffix}.json`);
 
   writeFileSync(promptFilePath, promptText, "utf8");
 
