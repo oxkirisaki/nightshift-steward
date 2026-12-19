@@ -634,6 +634,7 @@ export async function runNightShift(options = {}) {
       // Wrap per-task execution in resilient try/catch so unexpected errors reject only that task
       let finalResult = { merged: false, reason: "unexpected_error" };
       let workflowResult = null;
+      let prepareBranchStep = null;
       const taskIndex = state.tasks.findIndex(t => t.key === task.key);
       try {
         await runOmegaTriage({ task, provider: liveProvider, offline, logEvent });
@@ -661,7 +662,7 @@ export async function runNightShift(options = {}) {
             repoRoot: process.cwd(),
             providerProfile: handlers.providerProfile || (taskIndex % 2 === 0 ? "nvidia" : "nvidia2"),
             model: handlers.model || "nvidia/nemotron-3-ultra-550b-a55b",
-            gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("checkout", "main"); }),
+            gitCheckoutMain: handlers.gitCheckoutMain || (async () => { await execGit("reset", "--hard", "HEAD"); await execGit("checkout", "-f", "main"); }),
             gitCreateBranch: handlers.gitCreateBranch || (async (branch) => { await execGit("checkout", "-B", branch); }),
             gitCommitAndPush: handlers.gitCommitAndPush || (async (branch) => {
               await execGit("add", "-A");
@@ -673,16 +674,26 @@ export async function runNightShift(options = {}) {
                 // Nothing to commit, just push to ensure branch exists on remote
                 await execGit("push", "-u", "origin", branch).catch(() => {});
               }
+              // Only proceed with PR if there are commits on this branch vs main
+              const { stdout: revCountOut } = await execGit("rev-list", "--count", "main..HEAD");
+              const revCount = parseInt(revCountOut.trim(), 10);
+              if (revCount === 0) {
+                logEvent({ type: "pr_skipped_empty", taskKey: task.key, branch });
+                return;
+              }
               // Check if PR already exists for this branch
               try {
-                const { stdout: prViewOut } = await execGh("pr", "view", branch, "--json", "number");
+                const { stdout: prViewOut } = await execGh("pr", "view", branch, "--json", "number,state");
                 const prData = JSON.parse(prViewOut);
-                if (prData.number) {
+                if (prData.number && prData.state === "OPEN") {
                   prByBranch.set(branch, prData.number);
                   logEvent({ type: "pr_found", taskKey: task.key, branch, prNumber: prData.number });
+                } else {
+                  // PR is closed/merged or absent - create a fresh one
+                  throw new Error("PR not open");
                 }
               } catch {
-                // No PR exists, create one
+                // No PR exists or not open, create one
                 try {
                   const { stdout: prCreateOut } = await execGh("pr", "create", "--base", "main", "--head", branch, "--title", "nightshift: " + task.title, "--body", "Automated Night Shift remediation via Omega + Tirion for " + task.key);
                   const prMatch = prCreateOut.match(/\/pull\/(\d+)/);
@@ -700,13 +711,13 @@ export async function runNightShift(options = {}) {
               const prNum = prByBranch.get(branch);
               if (prNum) {
                 await execGh("pr", "merge", String(prNum), "--merge", "--delete-branch");
-                await execGit("checkout", "main");
-                await execGit("pull", "--ff-only", "origin", "main");
               } else {
                 await execGit("checkout", "main");
                 await execGit("merge", "--no-ff", branch);
                 await execGit("push", "origin", "main");
               }
+              await execGit("checkout", "-f", "main");
+              await execGit("pull", "--ff-only", "origin", "main");
             }),
             gitCleanupBranch: handlers.gitCleanupBranch || (async (branch) => {
               const prNum = prByBranch.get(branch);
@@ -760,9 +771,18 @@ export async function runNightShift(options = {}) {
         
         // Fix workflowResult.steps lookup: inspect s.nodeId === "finalize_merge" and s.nodeId === "prepare_branch" (with s.name fallback)
         const finalizeStep = workflowResult.steps?.find(s => s.nodeId === "finalize_merge" || s.name === "finalize_merge");
-        const prepareBranchStep = workflowResult.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch");
+        prepareBranchStep = workflowResult.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch");
         const failedStep = workflowResult.steps?.find(s => s.status === "failed");
-        finalResult = workflowResult.output ?? finalizeStep?.content ?? { merged: false, reason: failedStep?.error || workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "unknown") };
+        
+        // Explicitly check for workflow failure first to ensure error is never blank
+        let reason;
+        if (workflowResult.status === "failed" || (!workflowResult.output && !finalizeStep?.output?.content && !finalizeStep?.content)) {
+          reason = failedStep?.error?.message || failedStep?.error || workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "workflow_step_failed");
+          logEvent({ type: "task_error", taskKey: task.key, error: reason });
+          finalResult = { merged: false, reason };
+        } else {
+          finalResult = workflowResult.output ?? finalizeStep?.output?.content ?? finalizeStep?.content ?? { merged: false, reason: failedStep?.error || workflowResult?.error?.message || (typeof workflowResult?.error === "string" ? workflowResult.error : "unknown") };
+        }
         
       } catch (err) {
         logEvent({ type: "task_error", taskKey: task.key, error: err.message });
@@ -770,7 +790,8 @@ export async function runNightShift(options = {}) {
       }
       
       if (finalResult.merged) {
-        completeTask(statePath, runLogPath, state, task.key, { status: "merged", branch: workflowResult?.steps?.find(s => s.nodeId === "prepare_branch" || s.name === "prepare_branch")?.content?.branch, commitSha: finalResult.commitSha, sonarStatus: "OK" });
+        const branchName = prepareBranchStep?.output?.content?.branch ?? prepareBranchStep?.content?.branch ?? safeBranchName(task.key);
+        completeTask(statePath, runLogPath, state, task.key, { status: "merged", branch: branchName, commitSha: finalResult.commitSha, sonarStatus: "OK" });
       } else {
         completeTask(statePath, runLogPath, state, task.key, { status: "rejected", error: finalResult.reason });
       }
