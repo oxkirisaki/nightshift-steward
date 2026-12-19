@@ -10,6 +10,7 @@ import {
   runCrashSafeTaskWorkflow, 
   runNightShift,
   safeBranchName,
+  isTransientNetworkError,
   SEVERITY_ORDER 
 } from "../src/omega-steward.mjs";
 import { createOrResumeRun, claimNextTask, completeTask, finishRun, appendRunEvent, readRunEvents } from "../src/state-store.mjs";
@@ -732,6 +733,21 @@ describe("parseCliArgs / CLI report command", () => {
       // Cleanup
       rmSync(tempStateDir, { recursive: true, force: true });
       rmSync(tempReportsDir, { recursive: true, force: true });
+    });
+  });
+
+  describe("isTransientNetworkError", () => {
+    test("matches transient DNS and GitHub API connectivity failures", () => {
+      assert.equal(isTransientNetworkError("Could not resolve host: github.com"), true);
+      assert.equal(isTransientNetworkError("error connecting to api.github.com"), true);
+      assert.equal(isTransientNetworkError("read ECONNRESET"), true);
+      assert.equal(isTransientNetworkError("ETIMEDOUT"), true);
+    });
+
+    test("does not match deterministic test or auth failures", () => {
+      assert.equal(isTransientNetworkError("local_tests_failed"), false);
+      assert.equal(isTransientNetworkError("401 Unauthorized"), false);
+      assert.equal(isTransientNetworkError(""), false);
     });
   });
 });

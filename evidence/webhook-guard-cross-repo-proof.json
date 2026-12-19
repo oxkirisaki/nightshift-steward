@@ -1,0 +1,69 @@
+{
+    "runId":  "webhook-guard-live",
+    "finalMain":  {
+                      "coverage":  98.4,
+                      "mainCiRunId":  50496325562,
+                      "ncloc":  116,
+                      "codeSmells":  0,
+                      "sqaleRating":  "A",
+                      "qualityGate":  "OK",
+                      "bugs":  0,
+                      "securityRating":  "A",
+                      "mainCommitSha":  "505dce0",
+                      "duplication":  0,
+                      "reliabilityRating":  "A",
+                      "vulnerabilities":  0
+                  },
+    "targetRepo":  "https://github.com/oxkirisaki/webhook-guard-target",
+    "engineeringFixTriggered":  "Added isTransientNetworkError() + 3x retry backoff to execCommand() in src/omega-steward.mjs",
+    "command":  "node src/cli.mjs run --target \"D:\\project bounty\\webhook-guard-target\" --run-id webhook-guard-live --hours 1 --pace-sec 20 --max-tasks 5",
+    "afterRun1":  {
+                      "qualityGate":  "OK",
+                      "securityRating":  "C",
+                      "commitSha":  "f298ea1",
+                      "autoMergedPr":  1,
+                      "vulnerabilities":  1,
+                      "coverage":  66.2
+                  },
+    "baseline":  {
+                     "codeSmells":  0,
+                     "qualityGate":  "NONE",
+                     "ncloc":  114,
+                     "coverage":  36.9,
+                     "bugs":  0,
+                     "securityRating":  "C",
+                     "vulnerabilities":  2,
+                     "duplication":  0
+                 },
+    "pullRequests":  [
+                         {
+                             "module":  "src/replay-guard.mjs",
+                             "number":  1,
+                             "status":  "MERGED_AUTO",
+                             "sonarQg":  "OK",
+                             "note":  "Fixed S2245 Math.random() -\u003e crypto.randomUUID() + 100% test coverage"
+                         },
+                         {
+                             "module":  "src/signature.mjs",
+                             "number":  2,
+                             "status":  "CLOSED_SUPERSEDED",
+                             "sonarQg":  "OK",
+                             "note":  "Blocked on transient api.github.com DNS blip during merge; superseded by PR #3"
+                         },
+                         {
+                             "module":  "src/signature.mjs",
+                             "number":  3,
+                             "status":  "MERGED_POST_DNS_RETRY",
+                             "sonarQg":  "OK",
+                             "note":  "Tirion S2245 randomBytes + timingSafeEqual + strict === + 47/47 tests (100% line cov)"
+                         },
+                         {
+                             "module":  "src/rate-limiter.mjs",
+                             "number":  4,
+                             "status":  "MERGED_POST_DNS_RETRY",
+                             "sonarQg":  "OK",
+                             "note":  "Tirion strict ===/!== + non-mutating sort + 263-line test suite (100% line cov)"
+                         }
+                     ],
+    "sonarCloud":  "https://sonarcloud.io/project/overview?id=oxkirisaki_webhook-guard-target"
+}

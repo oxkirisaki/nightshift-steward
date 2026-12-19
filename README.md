@@ -88,8 +88,29 @@ All sanitized verification artifacts from the real **7h 09m (`429 min`)** unatte
 | **Vulnerabilities** | `7` | `3` (`-4`) | **`0` (Rating A)** |
 | **Bugs** | `0` | `0` | **`0` (Rating A)** |
 | **Code Smells** | `4` | `3` (`-1`) | **`0` (Rating A)** |
-| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`86.9%` SonarCloud · `89.5%` local (`174/174` tests)** |
+| **Coverage** | `77.3%` | `79.2%` (`+1.9%`) | **`86.9%` SonarCloud · `88.95%` local (`176/176` tests)** |
 | **Duplication** | `4.5%` | `4.5%` | **`0.0%`** |
+
+### Independent External Target Repo Proof (`--target`)
+
+`nightshift-steward` was executed live against a separate public repository — [`oxkirisaki/webhook-guard-target`](https://github.com/oxkirisaki/webhook-guard-target) (zero-dependency Node.js 24 webhook HMAC verifier, replay guard & rate limiter; [live SonarCloud](https://sonarcloud.io/project/overview?id=oxkirisaki_webhook-guard-target)) — using `--target`, real SonarCloud issue discovery, 4-agent Omega handoffs, free-tier Tirion patches (`nvidia/nemotron-3-ultra-550b-a55b`, `$0.00`), and GitHub PR Quality Gate checks:
+
+| Metric (`oxkirisaki/webhook-guard-target`) | Baseline (`37d5a85`) | After Auto-Merged PR #1 (`f298ea1`) | Final `main` (`505dce0`) |
+| :--- | :---: | :---: | :---: |
+| **Quality Gate** | `NONE` | `OK` (`Passed`) | **`OK` (`Passed`)** |
+| **Vulnerabilities** | `2` (`S2245`, Rating **C**) | `1` (Rating **C**) | **`0` (Rating A)** |
+| **Bugs** | `0` | `0` | **`0` (Rating A)** |
+| **Code Smells** | `0` | `0` | **`0` (Rating A)** |
+| **Coverage** | `36.9%` | `66.2%` (`+29.3%`) | **`98.4%` (`+61.5%`)** |
+| **Duplication** | `0.0%` | `0.0%` | **`0.0%`** |
+
+- **PR #1 (`replay-guard.mjs`):** auto-opened & auto-merged by `nightshift-steward` (`Math.random()` → `crypto.randomUUID()`, `100%` line cov, Sonar PR gate `OK`).
+- **PR #3 (`signature.mjs`):** authored by Tirion during `webhook-guard-live` (`randomBytes`, `timingSafeEqual`, strict `===`, `47/47` tests, Sonar PR gate `OK`), merged cleanly after a transient ISP DNS error interrupted `gh pr merge 3`. PR #2 was closed as superseded by PR #3.
+- **PR #4 (`rate-limiter.mjs`):** authored by Tirion during `webhook-guard-live` (strict `===`/`!==`, non-mutating sort, `+263`-line test suite, Sonar PR gate `OK`), pushed & merged cleanly after a transient DNS error interrupted `git push`.
+- **Systemic fix shipped from this live run:** added `isTransientNetworkError()` + `3×` retry backoff to `execCommand()` in `src/omega-steward.mjs`.
+- **Artifacts:** [`evidence/webhook-guard-cross-repo-proof.json`](evidence/webhook-guard-cross-repo-proof.json) · [`evidence/webhook-guard-morning-report.md`](evidence/webhook-guard-morning-report.md) · [`evidence/webhook-guard-cross-repo-summary.jsonl`](evidence/webhook-guard-cross-repo-summary.jsonl)
+
+![Webhook Guard External Target SonarCloud Passed](evidence/webhook-guard-sonarcloud.png)
 
 ### Screenshots
 

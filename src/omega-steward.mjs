@@ -772,12 +772,16 @@ function buildTriageAgents(modelId) {
   );
 }
 
-async function execCommand(command, args, cwd = process.cwd()) {
+export function isTransientNetworkError(message = "") {
+  return /could not resolve host|error connecting to api\.github\.com|econnreset|etimedout|enotfound|tls handshake timeout|temporary failure in name resolution|connection reset by peer/i.test(String(message));
+}
+
+async function execCommand(command, args, cwd = process.cwd(), maxAttempts = 3) {
   const { spawn } = await import("node:child_process");
   const env = { ...process.env };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
-  return new Promise((resolve, reject) => {
+  const runOnce = () => new Promise((resolve, reject) => {
     const proc = spawn(command, args, { stdio: "pipe", env, cwd });
     let stdout = "";
     let stderr = "";
@@ -788,4 +792,19 @@ async function execCommand(command, args, cwd = process.cwd()) {
       else reject(new Error(`${command} ${args.join(" ")} failed: ${stderr}`));
     });
   });
+
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await runOnce();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts && isTransientNetworkError(err.message)) {
+        await new Promise(r => setTimeout(r, attempt * 2500));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 }

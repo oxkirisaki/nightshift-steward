@@ -1,8 +1,10 @@
 node_modules/
 coverage/
 state/
+state-*/
 runs/
 reports/
+reports-*/
 .env
 .env.*
 *.key
