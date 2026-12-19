@@ -121,14 +121,17 @@ async function runCommand(flags) {
   
   // Sanitize output: only include safe summary fields, not the full state/events
   // which may contain sensitive data (tokens, project keys, etc.)
+  const allowedStatus = new Set(["completed", "running", "failed", "interrupted"]);
+  const safeStatus = allowedStatus.has(result.state.status) ? result.state.status : "unknown";
+  const safeRunId = String(result.runId).replace(/[^a-zA-Z0-9._-]/g, "");
   console.log(JSON.stringify({
-    runId: result.runId,
-    status: result.state.status,
-    tasksTotal: result.state.tasks.length,
-    tasksMerged: result.state.tasks.filter(t => t.status === "merged").length,
-    tasksRejected: result.state.tasks.filter(t => t.status === "rejected").length,
-    tasksPending: result.state.tasks.filter(t => t.status === "pending").length
-  }, null, 2));
+    runId: safeRunId,
+    status: safeStatus,
+    tasksTotal: Number(result.state.tasks?.length ?? 0),
+    tasksMerged: Number(result.state.tasks?.filter(t => t.status === "merged").length ?? 0),
+    tasksRejected: Number(result.state.tasks?.filter(t => t.status === "rejected").length ?? 0),
+    tasksPending: Number(result.state.tasks?.filter(t => t.status === "pending").length ?? 0)
+  }));
 }
 
 async function reportCommand(flags) {

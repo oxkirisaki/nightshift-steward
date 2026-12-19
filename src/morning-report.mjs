@@ -88,7 +88,7 @@ export function summarizeRunState(state, events = []) {
   // Calculate elapsed minutes from events if available
   if (events.length > 0) {
     const timestamps = events
-      .map(e => e.timestamp ?? e.time)
+      .map(e => e.ts ?? e.timestamp ?? e.time)
       .filter(Boolean)
       .map(t => new Date(t).getTime())
       .filter(t => !Number.isNaN(t))
@@ -96,6 +96,13 @@ export function summarizeRunState(state, events = []) {
     
     if (timestamps.length >= 2) {
       totals.elapsedMinutes = Math.round((timestamps[timestamps.length - 1] - timestamps[0]) / 60000);
+    } else if (state?.startedAt) {
+      // Fallback to state timestamps if events don't have enough timestamps
+      const start = new Date(state.startedAt).getTime();
+      const end = state.finishedAt ? new Date(state.finishedAt).getTime() : (state.updatedAt ? new Date(state.updatedAt).getTime() : Date.now());
+      if (!Number.isNaN(start) && !Number.isNaN(end) && end > start) {
+        totals.elapsedMinutes = Math.round((end - start) / 60000);
+      }
     }
   }
   
@@ -134,8 +141,8 @@ export function buildMorningReportMarkdown({ state, events = [] }) {
   lines.push('');
   
   // SonarQube Metrics (placeholder - would come from state.sonarBefore/after)
-  const sonarBefore = state?.sonarBefore ?? {};
-  const sonarAfter = state?.sonarAfter ?? {};
+  const sonarBefore = state?.metricsBefore ?? state?.sonarBefore ?? {};
+  const sonarAfter = state?.metricsAfter ?? state?.sonarAfter ?? {};
   
   lines.push('## Before vs After SonarQube Cloud Metrics');
   lines.push('');
@@ -155,7 +162,7 @@ export function buildMorningReportMarkdown({ state, events = [] }) {
     const after = sonarAfter[m.key] ?? '—';
     let delta = '—';
     if (typeof before === 'number' && typeof after === 'number') {
-      const diff = after - before;
+      const diff = Number((after - before).toFixed(1));
       delta = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '0';
     }
     lines.push(`| ${m.label} | ${before} | ${after} | ${delta} |`);
@@ -185,7 +192,11 @@ export function buildMorningReportMarkdown({ state, events = [] }) {
     lines.push('|----------|------|--------|-------|');
     
     for (const f of failures) {
-      lines.push(`| ${escapeHtml(f.key)} | ${escapeHtml(f.rule)} | ${escapeHtml(f.status)} | ${escapeHtml(f.error)} |`);
+      const safeKey = escapeHtml(f.key).replace(/\r?\n/g, ' ').replace(/\|/g, '/');
+      const safeRule = escapeHtml(f.rule).replace(/\r?\n/g, ' ').replace(/\|/g, '/');
+      const safeStatus = escapeHtml(f.status).replace(/\r?\n/g, ' ').replace(/\|/g, '/');
+      const safeError = escapeHtml(f.error).replace(/\r?\n/g, ' ').replace(/\|/g, '/');
+      lines.push(`| ${safeKey} | ${safeRule} | ${safeStatus} | ${safeError} |`);
     }
     lines.push('');
   } else if (totals.total > 0) {
@@ -225,8 +236,8 @@ export function buildMorningReportMarkdown({ state, events = [] }) {
 export function buildMorningReportHtml({ state, events = [] }) {
   const { totals, failures } = summarizeRunState(state, events);
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
-  const sonarBefore = state?.sonarBefore ?? {};
-  const sonarAfter = state?.sonarAfter ?? {};
+  const sonarBefore = state?.metricsBefore ?? state?.sonarBefore ?? {};
+  const sonarAfter = state?.metricsAfter ?? state?.sonarAfter ?? {};
   
   let html = `<!DOCTYPE html>
 <html lang="en">
@@ -370,7 +381,7 @@ export function buildMorningReportHtml({ state, events = [] }) {
     let delta = '—';
     let deltaClass = 'neutral';
     if (typeof before === 'number' && typeof after === 'number') {
-      const diff = after - before;
+      const diff = Number((after - before).toFixed(1));
       delta = diff > 0 ? `+${diff}` : diff < 0 ? `${diff}` : '0';
       deltaClass = diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral';
     }

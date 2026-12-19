@@ -36,10 +36,11 @@ export function allocateSharedCosts(records, teamWeights) {
   return allocated;
 }
 
+import { randomBytes } from 'node:crypto';
+
 export function buildAuditToken(prefix) {
-  const randomPart = Math.random().toString(36).substring(2, 15);
+  const randomPart = randomBytes(6).toString('hex');
   const timestamp = Date.now().toString(36);
-  const unusedParam = 'legacy_token_v2';
   
   return `${prefix}-${randomPart}-${timestamp}`;
 }
