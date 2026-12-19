@@ -755,40 +755,25 @@ export async function runNightShift(options = {}) {
 }
 
 function buildTriageAgents(modelId) {
-  return [
-    agent({
-      id: "sonar-scout",
-      instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.",
-      model: modelId,
-      tools: ["inspect_issue"],
-      handoffs: ["triage-planner"],
-      handoffPolicies: [{ toAgentId: "triage-planner", returnToSource: false, contextMode: "full" }]
-    }),
-    agent({
-      id: "triage-planner",
-      instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.",
-      model: modelId,
-      tools: ["plan_fix"],
-      handoffs: ["tirion-surgeon"],
-      handoffPolicies: [{ toAgentId: "tirion-surgeon", returnToSource: false, contextMode: "full" }]
-    }),
-    agent({
-      id: "tirion-surgeon",
-      instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.",
-      model: modelId,
-      tools: ["prepare_tirion_prompt"],
-      handoffs: ["gate-auditor"],
-      handoffPolicies: [{ toAgentId: "gate-auditor", returnToSource: false, contextMode: "full" }]
-    }),
-    agent({
-      id: "gate-auditor",
-      instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.",
-      model: modelId,
-      tools: ["gate_audit"],
-      handoffs: [],
-      handoffPolicies: []
-    })
+  const roleSpecs = [
+    { id: "sonar-scout", instructions: "You are the Sonar Scout. Inspect the SonarQube issue context using the inspect_issue tool, then hand off to triage-planner.", tools: ["inspect_issue"], handoffs: ["triage-planner"] },
+    { id: "triage-planner", instructions: "You are the Triage Planner. Draft a minimal surgical fix strategy using the plan_fix tool, then hand off to tirion-surgeon.", tools: ["plan_fix"], handoffs: ["tirion-surgeon"] },
+    { id: "tirion-surgeon", instructions: "You are the Tirion Surgeon. Prepare the Tirion delegation context using prepare_tirion_prompt tool, then hand off to gate-auditor.", tools: ["prepare_tirion_prompt"], handoffs: ["gate-auditor"] },
+    { id: "gate-auditor", instructions: "You are the Gate Auditor. Specify the required acceptance criteria (tests + Sonar Quality Gate OK) using the gate_audit tool.", tools: ["gate_audit"], handoffs: [] }
   ];
+
+  return roleSpecs.map((spec) =>
+    agent({
+      id: spec.id,
+      instructions: spec.instructions,
+      model: modelId,
+      tools: spec.tools,
+      handoffs: spec.handoffs,
+      handoffPolicies: spec.handoffs.length
+        ? [{ toAgentId: spec.handoffs[0], returnToSource: false, contextMode: "full" }]
+        : []
+    })
+  );
 }
 
 async function execCommand(command, args) {
