@@ -7,7 +7,7 @@ import { writeMorningReports, buildMorningReportMarkdown, buildMorningReportHtml
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 export const OMEGA_STORE_KEY = createHash("sha256").update("nightshift-steward-local-store").digest("hex");
 
@@ -584,7 +584,7 @@ export async function runNightShift(options = {}) {
     tasks = tasks.slice(0, maxTasks);
   }
   
-  const runId = providedRunId || `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const runId = providedRunId || `run-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const statePath = join(stateDir, `${runId}.json`);
   const runLogPath = join(stateDir, `${runId}.jsonl`);
   
@@ -676,7 +676,7 @@ export async function runNightShift(options = {}) {
               }
               // Only proceed with PR if there are commits on this branch vs main
               const { stdout: revCountOut } = await execGit("rev-list", "--count", "main..HEAD");
-              const revCount = parseInt(revCountOut.trim(), 10);
+              const revCount = Number.parseInt(revCountOut.trim(), 10);
               if (revCount === 0) {
                 logEvent({ type: "pr_skipped_empty", taskKey: task.key, branch });
                 return;
@@ -699,8 +699,8 @@ export async function runNightShift(options = {}) {
                   const prMatch = prCreateOut.match(/\/pull\/(\d+)/);
                   const prNumber = prMatch?.[1];
                   if (prNumber) {
-                    prByBranch.set(branch, parseInt(prNumber, 10));
-                    logEvent({ type: "pr_opened", taskKey: task.key, branch, prNumber: parseInt(prNumber, 10) });
+                    prByBranch.set(branch, Number.parseInt(prNumber, 10));
+                    logEvent({ type: "pr_opened", taskKey: task.key, branch, prNumber: Number.parseInt(prNumber, 10) });
                   }
                 } catch (createErr) {
                   logEvent({ type: "pr_create_failed", taskKey: task.key, branch, error: createErr.message });
