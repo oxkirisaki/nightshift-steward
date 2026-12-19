@@ -119,6 +119,8 @@ async function runCommand(flags) {
     secretsPath
   });
   
+  // Sanitize output: only include safe summary fields, not the full state/events
+  // which may contain sensitive data (tokens, project keys, etc.)
   console.log(JSON.stringify({
     runId: result.runId,
     status: result.state.status,
